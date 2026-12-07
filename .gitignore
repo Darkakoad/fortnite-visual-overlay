@@ -19,6 +19,9 @@ ui/dist/
 # Downloaded WebView2 NuGet SDK (restored automatically by build.ps1)
 third_party/webview2/
 
+# Runtime calibration output
+overlay_layout.json
+
 # IDE / editor state
 .vs/
 .vscode/

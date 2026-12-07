@@ -114,7 +114,7 @@ RECT ToPhysicalClientRect(const HitRegionState& state, const HitRect& rect, int 
 }
 
 HitTestResult EvaluateHitTest(const HitRegionState& state, POINT clientPt) noexcept {
-  if (state.mode == OverlayMode::Shop) {
+  if (state.mode == OverlayMode::Modal) {
     return HitTestResult{false, false};
   }
 
@@ -127,8 +127,11 @@ HitTestResult EvaluateHitTest(const HitRegionState& state, POINT clientPt) noexc
   if (PointInHitRect(state, state.vbucks, clientPt)) {
     return HitTestResult{false, !state.drawerOpen};
   }
-  if (PointInHitRect(state, state.shopTab, clientPt)) {
-    return HitTestResult{false, false};
+  if (state.interceptShopButtons) {
+    if (PointInHitRect(state, state.purchaseBtn, clientPt) ||
+        PointInHitRect(state, state.giftBtn, clientPt)) {
+      return HitTestResult{false, false};
+    }
   }
   return HitTestResult{true, !state.drawerOpen};
 }
@@ -186,12 +189,20 @@ bool ParseHitRectsJson(std::string_view json, HitRegionState& inOutState) noexce
   if (vw > 10.0) inOutState.viewportWidth = vw;
   if (vh > 10.0) inOutState.viewportHeight = vh;
 
-  HitRect vb, st, dr, ts;
+  bool intercept = inOutState.interceptShopButtons;
+  if (ExtractJsonBoolField(json, "interceptShopButtons", intercept)) {
+    inOutState.interceptShopButtons = intercept;
+  }
+
+  HitRect vb, pb, gb, dr, ts;
   if (ParseHitRectObject(json, "vbucks", vb)) {
     inOutState.vbucks = vb;
   }
-  if (ParseHitRectObject(json, "shopTab", st)) {
-    inOutState.shopTab = st;
+  if (ParseHitRectObject(json, "purchaseBtn", pb)) {
+    inOutState.purchaseBtn = pb;
+  }
+  if (ParseHitRectObject(json, "giftBtn", gb)) {
+    inOutState.giftBtn = gb;
   }
   if (ParseHitRectObject(json, "drawer", dr)) {
     inOutState.drawer = dr;

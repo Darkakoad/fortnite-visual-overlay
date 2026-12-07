@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { HudAlignment } from '../types/shop';
+import { NormalizedRect } from '../types/shop';
 import { VBucksIcon } from './VBucksIcon';
 
 interface VBucksBadgeProps {
   balance: number;
   shakeNonce: number;
-  hudScale: number;
-  alignment: HudAlignment;
+  rect: NormalizedRect;
+  viewportWidth: number;
+  viewportHeight: number;
   badgeRef: React.RefObject<HTMLDivElement>;
   onStealthAdd2800: () => void;
 }
@@ -14,8 +15,8 @@ interface VBucksBadgeProps {
 export const VBucksBadge: React.FC<VBucksBadgeProps> = ({
   balance,
   shakeNonce,
-  hudScale,
-  alignment,
+  rect,
+  viewportHeight,
   badgeRef,
   onStealthAdd2800,
 }) => {
@@ -108,9 +109,9 @@ export const VBucksBadge: React.FC<VBucksBadgeProps> = ({
     };
   }, [shakeNonce]);
 
-  const effectiveScale = Math.max(0.65, Math.min(2.2, hudScale * alignment.hudScale));
-  const topPx = 20 * effectiveScale + alignment.vbucksOffsetY;
-  const rightPx = 176 * effectiveScale - alignment.vbucksOffsetX;
+  const boxHeightPx = Math.max(22, (rect.hPct / 100) * (viewportHeight || 1080));
+  const coinSize = Math.max(16, Math.round(boxHeightPx * 0.68));
+  const fontSizePx = Math.max(14, Math.round(boxHeightPx * 0.62));
 
   const handleCoinContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -130,37 +131,36 @@ export const VBucksBadge: React.FC<VBucksBadgeProps> = ({
       data-testid="vbucks-badge"
       style={{
         position: 'fixed',
-        top: `${topPx}px`,
-        right: `${rightPx}px`,
-        transform: `scale(${effectiveScale})`,
-        transformOrigin: 'top right',
+        left: `${rect.xPct}%`,
+        top: `${rect.yPct}%`,
+        minWidth: `${rect.wPct}%`,
+        height: `${rect.hPct}%`,
         zIndex: 90,
       }}
       className="select-none"
     >
       <div
-        className={`relative flex items-center gap-2 rounded-[7px] px-2.5 py-1.5 transition-colors duration-200 ${
+        className={`relative w-full h-full flex items-center justify-between gap-1.5 rounded-[6px] px-2 transition-colors duration-200 ${
           isPulsing ? 'animate-vbucks-gold' : ''
         } ${isShaking ? 'animate-vbucks-shake' : ''}`}
         style={{
-          background: isShaking
-            ? 'linear-gradient(180deg, rgba(84, 14, 24, 0.94) 0%, rgba(44, 8, 14, 0.95) 100%)'
-            : 'linear-gradient(180deg, rgba(11, 20, 40, 0.9) 0%, rgba(6, 12, 26, 0.92) 100%)',
+          backgroundColor: isShaking ? '#4d101c' : '#111625',
           border: isShaking
-            ? '1.5px solid rgba(255, 76, 94, 0.95)'
+            ? '1.5px solid #ff4c5e'
             : isRolling
-              ? '1.5px solid rgba(255, 215, 74, 0.85)'
-              : '1.5px solid rgba(154, 198, 255, 0.24)',
+              ? '1.5px solid #ffd74a'
+              : '1.5px solid rgba(154, 198, 255, 0.28)',
           boxShadow: isShaking
-            ? '0 0 18px rgba(255, 62, 82, 0.65)'
-            : '0 4px 16px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.14)',
-          minWidth: '108px',
-          height: '38px',
+            ? '0 0 18px rgba(255, 62, 82, 0.7)'
+            : '0 2px 10px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.1)',
         }}
       >
         {/* Invisible Hotspot Directly Over V-Bucks Coin Icon */}
-        <div className="relative flex items-center justify-center w-[26px] h-[26px] shrink-0">
-          <VBucksIcon size={25} />
+        <div
+          className="relative flex items-center justify-center shrink-0"
+          style={{ width: `${coinSize}px`, height: `${coinSize}px` }}
+        >
+          <VBucksIcon size={coinSize} />
           <button
             type="button"
             tabIndex={-1}
@@ -169,7 +169,6 @@ export const VBucksBadge: React.FC<VBucksBadgeProps> = ({
             onDoubleClick={handleCoinDoubleClick}
             onContextMenu={handleCoinContextMenu}
             onMouseDown={(e) => {
-              // Prevent focus grab on left or right click
               e.preventDefault();
             }}
             style={{
@@ -188,15 +187,14 @@ export const VBucksBadge: React.FC<VBucksBadgeProps> = ({
         {/* Tabular Condensed Balance */}
         <span
           data-testid="vbucks-amount"
-          className="fn-display font-extrabold tracking-wide leading-none pr-1"
+          className="fn-display font-extrabold tracking-wide leading-none pr-0.5"
           style={{
-            fontSize: '23px',
+            fontSize: `${fontSizePx}px`,
             fontVariantNumeric: 'tabular-nums',
             color: isShaking ? '#ff6b7a' : isRolling ? '#ffe77a' : '#ffffff',
             textShadow: isRolling
-              ? '0 0 12px rgba(255, 214, 70, 0.85), 0 1px 2px rgba(0,0,0,0.85)'
-              : '0 1px 3px rgba(0, 0, 0, 0.9)',
-            transition: 'color 0.2s ease',
+              ? '0 0 10px rgba(255, 214, 70, 0.85)'
+              : '0 1px 2px rgba(0, 0, 0, 0.85)',
           }}
         >
           {displayedBalance.toLocaleString('en-US')}

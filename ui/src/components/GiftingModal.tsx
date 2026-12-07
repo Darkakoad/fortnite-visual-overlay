@@ -1,18 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { ArrowLeft, Check, Search, UserCheck } from 'lucide-react';
-import { GIFT_THEMES, SAMPLE_FRIENDS } from '../data/shopItems';
-import { GiftTheme, GiftThemeId, ShopItem } from '../types/shop';
+import { GIFT_THEMES, SAMPLE_FRIENDS } from '../data/giftConfig';
+import { ActiveCosmeticItem, GiftTheme, GiftThemeId } from '../types/shop';
 import { CosmeticArt } from './CosmeticArt';
 import { HoldConfirmButton } from './HoldConfirmButton';
 import { VBucksIcon } from './VBucksIcon';
 
 interface GiftingModalProps {
-  item: ShopItem;
+  item: ActiveCosmeticItem;
   balance: number;
   onClose: () => void;
-  onInsufficientBalance: (item: ShopItem) => void;
-  onGiftSentComplete: (item: ShopItem, recipient: string) => void;
+  onInsufficientBalance: (item: ActiveCosmeticItem) => void;
+  onGiftSentComplete: (item: ActiveCosmeticItem, recipient: string) => void;
   onTextInputFocusChange: (focused: boolean) => void;
 }
 

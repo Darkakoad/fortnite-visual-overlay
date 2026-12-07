@@ -6,8 +6,8 @@
 namespace fn_overlay {
 
 enum class OverlayMode {
-  Play,
-  Shop,
+  Passive,
+  Modal,
 };
 
 struct HitRect {
@@ -19,7 +19,8 @@ struct HitRect {
 };
 
 struct HitRegionState {
-  OverlayMode mode = OverlayMode::Play;
+  OverlayMode mode = OverlayMode::Passive;
+  bool interceptShopButtons = true;
   bool drawerOpen = false;
   bool toastVisible = false;
   double dpr = 1.0;
@@ -29,7 +30,8 @@ struct HitRegionState {
   int hostClientHeight = 1080;
 
   HitRect vbucks{};
-  HitRect shopTab{};
+  HitRect purchaseBtn{};
+  HitRect giftBtn{};
   HitRect drawer{};
   HitRect toast{};
 };

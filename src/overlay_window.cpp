@@ -21,7 +21,8 @@ bool OverlayWindow::Create(
     TimerCallback onTimer,
     CursorProvider getCursor,
     CommandCallback onCommand,
-    FocusCallback onFocus) {
+    FocusCallback onFocus,
+    AppMessageCallback onAppMessage) {
   hInstance_ = hInstance;
   trayEnabled_ = createTrayIcon;
   onMouse_ = std::move(onMouse);
@@ -30,6 +31,7 @@ bool OverlayWindow::Create(
   getCursor_ = std::move(getCursor);
   onCommand_ = std::move(onCommand);
   onFocus_ = std::move(onFocus);
+  onAppMessage_ = std::move(onAppMessage);
 
   WNDCLASSEXW wc{};
   wc.cbSize = sizeof(wc);
@@ -300,6 +302,10 @@ LRESULT OverlayWindow::HandleMessage(UINT msg, WPARAM wParam, LPARAM lParam) {
       if (lParam == WM_RBUTTONUP || lParam == WM_CONTEXTMENU) {
         ShowTrayContextMenu();
       }
+      return 0;
+
+    case kOcrCompleteMsg:
+      if (onAppMessage_) onAppMessage_(msg, wParam, lParam);
       return 0;
 
     case WM_DESTROY:

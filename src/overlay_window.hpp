@@ -9,6 +9,7 @@ namespace fn_overlay {
 class OverlayWindow {
  public:
   static constexpr UINT kTrayCallbackMsg = WM_APP + 42;
+  static constexpr UINT kOcrCompleteMsg = WM_APP + 43;
   static constexpr UINT kTrayExitCmd = 4001;
 
   using MouseCallback = std::function<void(UINT msg, WPARAM wParam, LPARAM lParam)>;
@@ -17,6 +18,7 @@ class OverlayWindow {
   using CursorProvider = std::function<HCURSOR()>;
   using CommandCallback = std::function<void(UINT cmdId)>;
   using FocusCallback = std::function<void()>;
+  using AppMessageCallback = std::function<void(UINT msg, WPARAM wParam, LPARAM lParam)>;
 
   OverlayWindow() = default;
   ~OverlayWindow();
@@ -32,7 +34,8 @@ class OverlayWindow {
       TimerCallback onTimer,
       CursorProvider getCursor,
       CommandCallback onCommand,
-      FocusCallback onFocus = nullptr);
+      FocusCallback onFocus = nullptr,
+      AppMessageCallback onAppMessage = nullptr);
 
   void Destroy();
   void SyncToRect(const RECT& screenClientRect, bool show);
@@ -66,6 +69,7 @@ class OverlayWindow {
   CursorProvider getCursor_;
   CommandCallback onCommand_;
   FocusCallback onFocus_;
+  AppMessageCallback onAppMessage_;
 };
 
 }  // namespace fn_overlay

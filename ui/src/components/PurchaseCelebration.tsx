@@ -1,11 +1,11 @@
 import React, { useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Sparkles } from 'lucide-react';
-import { ShopItem } from '../types/shop';
+import { ActiveCosmeticItem } from '../types/shop';
 import { CosmeticArt } from './CosmeticArt';
 
 interface PurchaseCelebrationProps {
-  item: ShopItem;
+  item: ActiveCosmeticItem;
   onClaim: () => void;
 }
 

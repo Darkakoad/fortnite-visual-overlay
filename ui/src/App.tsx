@@ -1,19 +1,23 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
 import { hostBridge } from './bridge/hostBridge';
+import { CalibrationOverlay } from './components/CalibrationOverlay';
 import { GiftingModal } from './components/GiftingModal';
-import { ItemInspectionModal } from './components/ItemInspectionModal';
 import { NotEnoughVBucksToast } from './components/NotEnoughVBucksToast';
 import { PurchaseCelebration } from './components/PurchaseCelebration';
-import { ShopView } from './components/ShopView';
+import { PurchaseModal } from './components/PurchaseModal';
 import { StealthDrawer } from './components/StealthDrawer';
 import { VBucksBadge } from './components/VBucksBadge';
-import { DEFAULT_HUD_ALIGNMENT } from './data/shopItems';
-import { HudAlignment, OverlayMode, RectPayload, ShopItem } from './types/shop';
+import { createCosmeticFromOcr, DEFAULT_OVERLAY_LAYOUT } from './data/giftConfig';
+import {
+  ActiveCosmeticItem,
+  OverlayLayout,
+  OverlayMode,
+  RectPayload,
+} from './types/shop';
 
 const STORAGE_BALANCE_KEY = 'fn_overlay_v1_balance';
-const STORAGE_OWNED_KEY = 'fn_overlay_v1_owned';
-const STORAGE_ALIGN_KEY = 'fn_overlay_v1_align';
+const STORAGE_LAYOUT_KEY = 'fn_overlay_v2_layout';
 
 function readInitialBalance(): number {
   try {
@@ -28,34 +32,23 @@ function readInitialBalance(): number {
   return 1250;
 }
 
-function readInitialOwned(): Set<string> {
+function readInitialLayout(): OverlayLayout {
   try {
-    const raw = localStorage.getItem(STORAGE_OWNED_KEY);
-    if (raw) {
-      const arr = JSON.parse(raw);
-      if (Array.isArray(arr)) {
-        return new Set(arr.filter((x): x is string => typeof x === 'string'));
-      }
-    }
-  } catch {
-    // ignore storage failures
-  }
-  return new Set<string>();
-}
-
-function readInitialAlignment(): HudAlignment {
-  try {
-    const raw = localStorage.getItem(STORAGE_ALIGN_KEY);
+    const raw = localStorage.getItem(STORAGE_LAYOUT_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed === 'object') {
-        return { ...DEFAULT_HUD_ALIGNMENT, ...parsed };
+        return {
+          vbucks: { ...DEFAULT_OVERLAY_LAYOUT.vbucks, ...parsed.vbucks },
+          purchaseBtn: { ...DEFAULT_OVERLAY_LAYOUT.purchaseBtn, ...parsed.purchaseBtn },
+          giftBtn: { ...DEFAULT_OVERLAY_LAYOUT.giftBtn, ...parsed.giftBtn },
+        };
       }
     }
   } catch {
     // ignore
   }
-  return DEFAULT_HUD_ALIGNMENT;
+  return DEFAULT_OVERLAY_LAYOUT;
 }
 
 function toRectPayload(el: HTMLElement | null): RectPayload | null {
@@ -71,10 +64,10 @@ function toRectPayload(el: HTMLElement | null): RectPayload | null {
 }
 
 export const App: React.FC = () => {
-  const [mode, setMode] = useState<OverlayMode>('play');
   const [balance, setBalance] = useState<number>(readInitialBalance);
-  const [ownedIds, setOwnedIds] = useState<Set<string>>(readInitialOwned);
-  const [alignment, setAlignment] = useState<HudAlignment>(readInitialAlignment);
+  const [layout, setLayout] = useState<OverlayLayout>(readInitialLayout);
+  const [calibrating, setCalibrating] = useState<boolean>(false);
+  const [interceptShopButtons, setInterceptShopButtons] = useState<boolean>(true);
   const [drawerOpen, setDrawerOpen] = useState<boolean>(false);
   const [shakeNonce, setShakeNonce] = useState<number>(0);
   const [insufficientNotice, setInsufficientNotice] = useState<{
@@ -82,24 +75,24 @@ export const App: React.FC = () => {
     needed: number;
   } | null>(null);
 
-  const [inspectedItem, setInspectedItem] = useState<ShopItem | null>(null);
-  const [celebratedItem, setCelebratedItem] = useState<ShopItem | null>(null);
-  const [giftingItem, setGiftingItem] = useState<ShopItem | null>(null);
+  const [purchaseItem, setPurchaseItem] = useState<ActiveCosmeticItem | null>(null);
+  const [celebratedItem, setCelebratedItem] = useState<ActiveCosmeticItem | null>(null);
+  const [giftingItem, setGiftingItem] = useState<ActiveCosmeticItem | null>(null);
   const [viewport, setViewport] = useState<{ w: number; h: number }>({
     w: window.innerWidth || 1920,
     h: window.innerHeight || 1080,
   });
 
   const vbucksBadgeRef = useRef<HTMLDivElement>(null);
-  const shopTriggerRef = useRef<HTMLButtonElement>(null);
+  const purchaseHitboxRef = useRef<HTMLButtonElement>(null);
+  const giftHitboxRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLDivElement>(null);
   const toastRef = useRef<HTMLDivElement>(null);
   const textInputFocusedRef = useRef<boolean>(false);
 
-  const hudScale = Math.max(0.65, Math.min(2.0, viewport.h / 1080));
-  const effectiveScale = Math.max(0.65, Math.min(2.2, hudScale * alignment.hudScale));
+  const mode: OverlayMode =
+    calibrating || purchaseItem || celebratedItem || giftingItem ? 'modal' : 'passive';
 
-  // Persist state locally
   useEffect(() => {
     try {
       localStorage.setItem(STORAGE_BALANCE_KEY, String(balance));
@@ -110,19 +103,11 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_OWNED_KEY, JSON.stringify(Array.from(ownedIds)));
+      localStorage.setItem(STORAGE_LAYOUT_KEY, JSON.stringify(layout));
     } catch {
       // ignore
     }
-  }, [ownedIds]);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_ALIGN_KEY, JSON.stringify(alignment));
-    } catch {
-      // ignore
-    }
-  }, [alignment]);
+  }, [layout]);
 
   const addVBucks = useCallback((amount: number) => {
     setBalance((prev) => Math.min(9999999, Math.max(0, prev + amount)));
@@ -132,52 +117,69 @@ export const App: React.FC = () => {
     setBalance(Math.min(9999999, Math.max(0, amount)));
   }, []);
 
-  const switchMode = useCallback((next: OverlayMode) => {
-    setMode(next);
-  }, []);
-
-  const toggleShop = useCallback(() => {
-    setMode((prev) => (prev === 'play' ? 'shop' : 'play'));
+  const handleUpdateLayout = useCallback((next: OverlayLayout) => {
+    setLayout(next);
+    hostBridge.notifySaveLayout(next);
   }, []);
 
   const toggleDrawer = useCallback(() => {
     setDrawerOpen((prev) => !prev);
   }, []);
 
+  const toggleCalibration = useCallback(() => {
+    setCalibrating((prev) => {
+      const next = !prev;
+      if (next) {
+        setPurchaseItem(null);
+        setCelebratedItem(null);
+        setGiftingItem(null);
+        setDrawerOpen(false);
+      }
+      return next;
+    });
+  }, []);
+
+  const triggerAction = useCallback((action: 'purchase' | 'gift') => {
+    if (hostBridge.isEmbedded()) {
+      hostBridge.notifyTriggerAction(action);
+      return;
+    }
+    // Standalone browser / Vitest fallback
+    const fallbackItem = createCosmeticFromOcr('OMEGA KNIGHT', 1500, 'Outfit', false);
+    if (action === 'purchase') {
+      setPurchaseItem(fallbackItem);
+    } else {
+      setGiftingItem(fallbackItem);
+    }
+  }, []);
+
   const syncHitRects = useCallback(() => {
+    const showActionHitboxes = mode === 'passive' && !calibrating && interceptShopButtons;
     hostBridge.notifyHitRects({
       dpr: window.devicePixelRatio || 1,
       viewportWidth: window.innerWidth || 1920,
       viewportHeight: window.innerHeight || 1080,
+      interceptShopButtons,
       vbucks: toRectPayload(vbucksBadgeRef.current),
-      shopTab: mode === 'play' ? toRectPayload(shopTriggerRef.current) : null,
+      purchaseBtn: showActionHitboxes ? toRectPayload(purchaseHitboxRef.current) : null,
+      giftBtn: showActionHitboxes ? toRectPayload(giftHitboxRef.current) : null,
       drawer: drawerOpen ? toRectPayload(drawerRef.current) : null,
       toast: insufficientNotice ? toRectPayload(toastRef.current) : null,
     });
-  }, [mode, drawerOpen, insufficientNotice]);
+  }, [mode, calibrating, interceptShopButtons, drawerOpen, insufficientNotice]);
 
-  // Initial mount notification
   useEffect(() => {
     hostBridge.notifyReady();
   }, []);
 
-  // Sync mode changes cleanly outside React state updaters
   useEffect(() => {
-    if (mode === 'play') {
-      setInspectedItem(null);
-      setCelebratedItem(null);
-      setGiftingItem(null);
-      setInsufficientNotice(null);
-    }
     hostBridge.notifyModeChanged(mode);
   }, [mode]);
 
-  // Sync drawer state cleanly outside React state updaters
   useEffect(() => {
     hostBridge.notifyDrawerState(drawerOpen);
   }, [drawerOpen]);
 
-  // Keep viewport tracked & push hit rects cleanly after layout
   useEffect(() => {
     const onResize = () => {
       setViewport({
@@ -198,7 +200,7 @@ export const App: React.FC = () => {
       cancelAnimationFrame(raf1);
       window.clearTimeout(timer);
     };
-  }, [syncHitRects, viewport, alignment, mode, drawerOpen, insufficientNotice, balance]);
+  }, [syncHitRects, viewport, layout, mode, calibrating, interceptShopButtons, drawerOpen, insufficientNotice, balance]);
 
   useEffect(() => {
     if (typeof ResizeObserver === 'undefined') return;
@@ -210,7 +212,7 @@ export const App: React.FC = () => {
     return () => ro.disconnect();
   }, [syncHitRects, drawerOpen]);
 
-  // Host WebView2 messages (NumPad+, Shift+V, F2)
+  // Host WebView2 messages (hotkeys, saved layout, OCR results)
   useEffect(() => {
     return hostBridge.subscribe((msg) => {
       if (msg.type === 'hotkey') {
@@ -218,23 +220,59 @@ export const App: React.FC = () => {
           addVBucks(1000);
         } else if (msg.action === 'toggleDrawer') {
           toggleDrawer();
-        } else if (msg.action === 'toggleShop') {
-          toggleShop();
+        } else if (msg.action === 'toggleCalibration') {
+          toggleCalibration();
+        } else if (msg.action === 'toggleIntercept') {
+          setInterceptShopButtons((v) => !v);
+        }
+      } else if (msg.type === 'layoutState') {
+        setLayout(msg.layout);
+      } else if (msg.type === 'ocrResult') {
+        setCalibrating(false);
+        const detected = createCosmeticFromOcr(
+          msg.itemName,
+          msg.price,
+          msg.itemKind,
+          msg.usedOcr
+        );
+        if (msg.action === 'purchase') {
+          setGiftingItem(null);
+          setCelebratedItem(null);
+          setPurchaseItem(detected);
+        } else {
+          setPurchaseItem(null);
+          setCelebratedItem(null);
+          setGiftingItem(detected);
         }
       }
     });
-  }, [addVBucks, toggleDrawer, toggleShop]);
+  }, [addVBucks, toggleDrawer, toggleCalibration]);
 
-  // Fallback local keyboard handlers when WebView2 itself has focus or running in browser test
+  // Fallback keyboard handlers when WebView2 has focus or in Vitest
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.code === 'NumpadAdd' && !e.ctrlKey && !e.altKey && !e.metaKey) {
         e.preventDefault();
         addVBucks(1000);
+      } else if (e.key === 'F9' && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        e.preventDefault();
+        toggleCalibration();
       } else if (e.key === 'F2' && !e.ctrlKey && !e.altKey && !e.metaKey) {
         e.preventDefault();
-        toggleShop();
-      } else if (e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && (e.key === 'V' || e.key === 'v')) {
+        setInterceptShopButtons((v) => !v);
+      } else if (e.key === 'F3' && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        e.preventDefault();
+        triggerAction('purchase');
+      } else if (e.key === 'F4' && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        e.preventDefault();
+        triggerAction('gift');
+      } else if (
+        e.shiftKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        !e.metaKey &&
+        (e.key === 'V' || e.key === 'v')
+      ) {
         if (textInputFocusedRef.current) return;
         e.preventDefault();
         toggleDrawer();
@@ -242,10 +280,10 @@ export const App: React.FC = () => {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [addVBucks, toggleDrawer, toggleShop]);
+  }, [addVBucks, toggleCalibration, toggleDrawer, triggerAction]);
 
   const handleInsufficientBalance = useCallback(
-    (item: ShopItem) => {
+    (item: ActiveCosmeticItem) => {
       const needed = Math.max(0, item.price - balance);
       setShakeNonce((n) => n + 1);
       setInsufficientNotice({
@@ -262,23 +300,14 @@ export const App: React.FC = () => {
     return () => window.clearTimeout(t);
   }, [insufficientNotice]);
 
-  const handlePurchaseComplete = useCallback((item: ShopItem) => {
+  const handlePurchaseComplete = useCallback((item: ActiveCosmeticItem) => {
     setBalance((prev) => Math.max(0, prev - item.price));
-    setOwnedIds((prev) => {
-      const next = new Set(prev);
-      next.add(item.id);
-      return next;
-    });
-    setInspectedItem(null);
+    setPurchaseItem(null);
     setCelebratedItem(item);
   }, []);
 
-  const handleGiftSentComplete = useCallback((item: ShopItem) => {
+  const handleGiftSentComplete = useCallback((item: ActiveCosmeticItem) => {
     setBalance((prev) => Math.max(0, prev - item.price));
-  }, []);
-
-  const handleResetOwned = useCallback(() => {
-    setOwnedIds(new Set<string>());
   }, []);
 
   const handleTextInputFocusChange = useCallback((focused: boolean) => {
@@ -286,79 +315,104 @@ export const App: React.FC = () => {
     hostBridge.notifyInputFocus(focused);
   }, []);
 
+  const showPassiveHitboxes = mode === 'passive' && !calibrating && interceptShopButtons;
+
   return (
     <div
       data-testid="overlay-root"
       className="fixed inset-0 pointer-events-none"
       style={{ background: 'transparent' }}
     >
-      {/* In PLAY mode: invisible clickable trigger over Fortnite's real top navigation SHOP tab */}
-      {mode === 'play' && (
-        <button
-          ref={shopTriggerRef}
-          type="button"
-          tabIndex={-1}
-          data-testid="lobby-shop-trigger"
-          aria-label="Open Fortnite Item Shop"
-          onClick={() => switchMode('shop')}
-          className="pointer-events-auto"
-          style={{
-            position: 'fixed',
-            top: `${Math.round(18 * effectiveScale + alignment.shopTabOffsetY)}px`,
-            left: `${Math.round(316 * effectiveScale + alignment.shopTabOffsetX)}px`,
-            width: `${Math.round(86 * effectiveScale)}px`,
-            height: `${Math.round(42 * effectiveScale)}px`,
-            background: 'transparent',
-            border: 'none',
-            outline: 'none',
-            cursor: 'pointer',
-            zIndex: 85,
-          }}
+      {/* Invisible Hitboxes Layered Over Real Fortnite PURCHASE & BUY AS A GIFT Buttons */}
+      {showPassiveHitboxes && (
+        <>
+          <button
+            ref={purchaseHitboxRef}
+            type="button"
+            tabIndex={-1}
+            data-testid="real-purchase-hitbox"
+            aria-label="Purchase Item"
+            onClick={() => triggerAction('purchase')}
+            className="pointer-events-auto"
+            style={{
+              position: 'fixed',
+              left: `${layout.purchaseBtn.xPct}%`,
+              top: `${layout.purchaseBtn.yPct}%`,
+              width: `${layout.purchaseBtn.wPct}%`,
+              height: `${layout.purchaseBtn.hPct}%`,
+              background: 'transparent',
+              border: 'none',
+              outline: 'none',
+              cursor: 'pointer',
+              zIndex: 82,
+            }}
+          />
+          <button
+            ref={giftHitboxRef}
+            type="button"
+            tabIndex={-1}
+            data-testid="real-gift-hitbox"
+            aria-label="Buy As A Gift"
+            onClick={() => triggerAction('gift')}
+            className="pointer-events-auto"
+            style={{
+              position: 'fixed',
+              left: `${layout.giftBtn.xPct}%`,
+              top: `${layout.giftBtn.yPct}%`,
+              width: `${layout.giftBtn.wPct}%`,
+              height: `${layout.giftBtn.hPct}%`,
+              background: 'transparent',
+              border: 'none',
+              outline: 'none',
+              cursor: 'pointer',
+              zIndex: 82,
+            }}
+          />
+        </>
+      )}
+
+      {/* Opaque #111625 V-Bucks Cover Pill Directly Over Fortnite Infinite's V-Bucks Box */}
+      {!calibrating && (
+        <div className="pointer-events-auto">
+          <VBucksBadge
+            balance={balance}
+            shakeNonce={shakeNonce}
+            rect={layout.vbucks}
+            viewportWidth={viewport.w}
+            viewportHeight={viewport.h}
+            badgeRef={vbucksBadgeRef}
+            onStealthAdd2800={() => {
+              addVBucks(2800);
+              hostBridge.notifyVbucksInteraction();
+            }}
+          />
+        </div>
+      )}
+
+      {/* Drag-and-Snap Calibration Overlay (F9) */}
+      {calibrating && (
+        <CalibrationOverlay
+          layout={layout}
+          viewportWidth={viewport.w}
+          viewportHeight={viewport.h}
+          onUpdateLayout={handleUpdateLayout}
+          onClose={() => setCalibrating(false)}
         />
       )}
 
-      {/* Persistent Top-Right 1:1 V-Bucks Pill (Always Visible in Play & Shop) */}
-      <div className="pointer-events-auto">
-        <VBucksBadge
-          balance={balance}
-          shakeNonce={shakeNonce}
-          hudScale={hudScale}
-          alignment={alignment}
-          badgeRef={vbucksBadgeRef}
-          onStealthAdd2800={() => {
-            addVBucks(2800);
-            hostBridge.notifyVbucksInteraction();
-          }}
-        />
-      </div>
-
-      {/* Full 1:1 Fortnite Item Shop Inside Game */}
-      <div className={mode === 'shop' ? 'pointer-events-auto' : 'pointer-events-none'}>
-        <AnimatePresence>
-          {mode === 'shop' && (
-            <ShopView
-              ownedIds={ownedIds}
-              hudScale={hudScale}
-              alignment={alignment}
-              onSelectPlay={() => switchMode('play')}
-              onSelectItem={(item) => setInspectedItem(item)}
-            />
-          )}
-        </AnimatePresence>
-      </div>
-
-      {/* Item Inspection Modal */}
+      {/* Purchase Confirmation Modal (fed by OCR + Hold 1.2s) */}
       <div className="pointer-events-auto">
         <AnimatePresence>
-          {mode === 'shop' && inspectedItem && !celebratedItem && !giftingItem && (
-            <ItemInspectionModal
-              item={inspectedItem}
+          {purchaseItem && !celebratedItem && !giftingItem && (
+            <PurchaseModal
+              item={purchaseItem}
               balance={balance}
-              isOwned={ownedIds.has(inspectedItem.id)}
-              onBack={() => setInspectedItem(null)}
+              onUpdateItem={setPurchaseItem}
+              onBack={() => setPurchaseItem(null)}
               onPurchaseComplete={handlePurchaseComplete}
               onInsufficientBalance={handleInsufficientBalance}
               onOpenGift={(item) => setGiftingItem(item)}
+              onTextInputFocusChange={handleTextInputFocusChange}
             />
           )}
         </AnimatePresence>
@@ -385,7 +439,7 @@ export const App: React.FC = () => {
               balance={balance}
               onClose={() => {
                 setGiftingItem(null);
-                setInspectedItem(null);
+                setPurchaseItem(null);
               }}
               onInsufficientBalance={handleInsufficientBalance}
               onGiftSentComplete={(item) => handleGiftSentComplete(item)}
@@ -410,16 +464,17 @@ export const App: React.FC = () => {
         <StealthDrawer
           open={drawerOpen}
           balance={balance}
-          ownedCount={ownedIds.size}
-          alignment={alignment}
+          interceptShopButtons={interceptShopButtons}
           drawerRef={drawerRef}
           onAddVBucks={addVBucks}
           onSetVBucks={setExactVBucks}
-          onResetOwned={handleResetOwned}
-          onUpdateAlignment={setAlignment}
-          onClose={() => {
+          onToggleCalibration={() => {
             setDrawerOpen(false);
+            setCalibrating(true);
           }}
+          onToggleIntercept={() => setInterceptShopButtons((v) => !v)}
+          onResetLayout={() => handleUpdateLayout(DEFAULT_OVERLAY_LAYOUT)}
+          onClose={() => setDrawerOpen(false)}
         />
       </div>
     </div>

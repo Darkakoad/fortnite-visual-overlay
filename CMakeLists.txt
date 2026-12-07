@@ -24,6 +24,8 @@ add_library(overlay_core STATIC
   src/hit_test.cpp
   src/hit_test_hook.cpp
   src/hotkey_manager.cpp
+  src/layout_store.cpp
+  src/screen_ocr.cpp
   src/window_tracker.cpp
   src/overlay_window.cpp
   src/webview_host.cpp
@@ -59,6 +61,7 @@ target_link_libraries(overlay_core PUBLIC
   gdi32.lib
   ole32.lib
   advapi32.lib
+  windowsapp.lib
 )
 
 add_executable(FortniteOverlay WIN32

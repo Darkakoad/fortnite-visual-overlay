@@ -1,9 +1,55 @@
 #include "app_controller.hpp"
 
 #include <ShlObj.h>
+#include <winrt/base.h>
 #include <cstdio>
+#include <memory>
+#include <thread>
 
 namespace fn_overlay {
+namespace {
+
+struct OcrCompletionPayload {
+  uint64_t seq = 0;
+  std::string action;
+  ShopOcrResult result;
+};
+
+std::string JsonEscape(std::string_view input) {
+  std::string out;
+  out.reserve(input.size() + 8);
+  for (unsigned char c : input) {
+    switch (c) {
+      case '"':
+        out += "\\\"";
+        break;
+      case '\\':
+        out += "\\\\";
+        break;
+      case '\n':
+        out += "\\n";
+        break;
+      case '\r':
+        out += "\\r";
+        break;
+      case '\t':
+        out += "\\t";
+        break;
+      default:
+        if (c < 0x20) {
+          char hex[8]{};
+          std::snprintf(hex, sizeof(hex), "\\u%04x", static_cast<unsigned>(c));
+          out += hex;
+        } else {
+          out.push_back(static_cast<char>(c));
+        }
+        break;
+    }
+  }
+  return out;
+}
+
+}  // namespace
 
 AppController::~AppController() {
   Shutdown();
@@ -25,6 +71,13 @@ std::wstring AppController::ResolveUserDataFolder() const {
 
 bool AppController::Initialize(HINSTANCE hInstance, const AppOptions& options) {
   options_ = options;
+  if (!alive_) {
+    alive_ = std::make_shared<std::atomic<bool>>(true);
+  } else {
+    alive_->store(true);
+  }
+
+  layoutStore_.Initialize();
 
   if (options_.demoMode) {
     if (!demo_.Create(hInstance)) {
@@ -48,7 +101,10 @@ bool AppController::Initialize(HINSTANCE hInstance, const AppOptions& options) {
           PostQuitMessage(0);
         }
       },
-      [this]() { webview_.FocusWebView(); });
+      [this]() { webview_.FocusWebView(); },
+      [this](UINT msg, WPARAM wParam, LPARAM lParam) {
+        OnAppMessage(msg, wParam, lParam);
+      });
 
   if (!created) {
     return false;
@@ -82,6 +138,9 @@ bool AppController::Initialize(HINSTANCE hInstance, const AppOptions& options) {
 }
 
 void AppController::Shutdown() {
+  if (alive_) {
+    alive_->store(false);
+  }
   if (overlay_.Hwnd()) {
     KillTimer(overlay_.Hwnd(), kSyncTimerId);
     KillTimer(overlay_.Hwnd(), kHitPollTimerId);
@@ -112,6 +171,11 @@ void AppController::SendHostState(const TargetWindowState& state) {
   webview_.PostJson(buf);
 }
 
+void AppController::SendLayoutState() {
+  if (!uiReady_) return;
+  webview_.PostJson(SerializeLayoutJson(layoutStore_.Current(), "layoutState"));
+}
+
 void AppController::OnTargetStateChanged(const TargetWindowState& state) {
   const int w = state.clientScreenRect.right - state.clientScreenRect.left;
   const int h = state.clientScreenRect.bottom - state.clientScreenRect.top;
@@ -127,7 +191,7 @@ void AppController::OnTargetStateChanged(const TargetWindowState& state) {
     webview_.SetVisible(true);
     SendHostState(state);
 
-    if (becameVisible && mode_ == OverlayMode::Shop) {
+    if (becameVisible && mode_ == OverlayMode::Modal) {
       hitTest_.PrepareForForegroundActivation();
       SetForegroundWindow(overlay_.Hwnd());
       webview_.FocusWebView();
@@ -137,6 +201,67 @@ void AppController::OnTargetStateChanged(const TargetWindowState& state) {
   }
 
   SyncHotkeysAndFocus();
+}
+
+void AppController::TriggerOcrAction(std::string action) {
+  const TargetWindowState st = tracker_.CurrentState();
+  if (!st.shouldShowOverlay || !st.hwnd) return;
+
+  CapturedFrame frame;
+  CaptureTargetClientBgra(st.hwnd, st.clientScreenRect, frame);
+
+  const uint64_t seq = ++ocrSeq_;
+  const OverlayLayout layout = layoutStore_.Current();
+  const HWND notifyHwnd = overlay_.Hwnd();
+  const auto alive = alive_;
+
+  std::thread([alive, notifyHwnd, seq, action = std::move(action), frame = std::move(frame), layout]() mutable {
+    winrt::init_apartment(winrt::apartment_type::multi_threaded);
+    ShopOcrResult ocr = RecognizeShopItemFromFrame(frame, layout.purchaseBtn, layout.giftBtn);
+    winrt::uninit_apartment();
+
+    if (!alive->load() || !notifyHwnd || !IsWindow(notifyHwnd)) {
+      return;
+    }
+
+    auto payload = std::make_unique<OcrCompletionPayload>();
+    payload->seq = seq;
+    payload->action = std::move(action);
+    payload->result = std::move(ocr);
+    if (PostMessageW(
+            notifyHwnd,
+            OverlayWindow::kOcrCompleteMsg,
+            0,
+            reinterpret_cast<LPARAM>(payload.get()))) {
+      payload.release();
+    }
+  }).detach();
+}
+
+void AppController::OnAppMessage(UINT msg, WPARAM, LPARAM lParam) {
+  if (msg != OverlayWindow::kOcrCompleteMsg) return;
+  std::unique_ptr<OcrCompletionPayload> payload(
+      reinterpret_cast<OcrCompletionPayload*>(lParam));
+  if (!payload || payload->seq != ocrSeq_ || !uiReady_) return;
+
+  hitTest_.PrepareForForegroundActivation();
+  SetForegroundWindow(overlay_.Hwnd());
+  webview_.FocusWebView();
+
+  const std::string itemEsc = JsonEscape(payload->result.itemName);
+  const std::string kindEsc = JsonEscape(payload->result.itemKind);
+  const std::string actionEsc = JsonEscape(payload->action);
+
+  std::string json = "{";
+  json += R"("type":"ocrResult",)";
+  json += R"("action":")" + actionEsc + R"(",)";
+  json += R"("itemName":")" + itemEsc + R"(",)";
+  json += R"("price":)" + std::to_string(payload->result.price) + ",";
+  json += R"("itemKind":")" + kindEsc + R"(",)";
+  json += R"("usedOcr":)";
+  json += (payload->result.usedOcr ? "true" : "false");
+  json += "}";
+  webview_.PostJson(json);
 }
 
 void AppController::OnWebMessage(const std::string& utf8Json) {
@@ -149,6 +274,7 @@ void AppController::OnWebMessage(const std::string& utf8Json) {
     uiReady_ = true;
     tracker_.RefreshNow();
     SendHostState(tracker_.CurrentState());
+    SendLayoutState();
     return;
   }
 
@@ -157,19 +283,33 @@ void AppController::OnWebMessage(const std::string& utf8Json) {
     return;
   }
 
+  if (type == "saveLayout") {
+    layoutStore_.UpdateFromJson(utf8Json);
+    return;
+  }
+
+  if (type == "triggerAction") {
+    std::string_view action;
+    if (ExtractJsonStringField(utf8Json, "action", action)) {
+      if (action == "purchase" || action == "gift") {
+        TriggerOcrAction(std::string(action));
+      }
+    }
+    return;
+  }
+
   if (type == "modeChanged") {
     std::string_view modeStr;
     if (ExtractJsonStringField(utf8Json, "mode", modeStr)) {
       const OverlayMode prev = mode_;
-      mode_ = (modeStr == "shop") ? OverlayMode::Shop : OverlayMode::Play;
+      mode_ = (modeStr == "modal") ? OverlayMode::Modal : OverlayMode::Passive;
       hitTest_.SetMode(mode_);
 
-      if (mode_ == OverlayMode::Shop) {
+      if (mode_ == OverlayMode::Modal) {
         hitTest_.PrepareForForegroundActivation();
         SetForegroundWindow(overlay_.Hwnd());
         webview_.FocusWebView();
-      } else if (prev == OverlayMode::Shop) {
-        // Restore focus back to real Fortnite window when returning to PLAY
+      } else if (prev == OverlayMode::Modal) {
         RestoreTargetForegroundIfOwned();
       }
       SyncHotkeysAndFocus();
@@ -186,7 +326,7 @@ void AppController::OnWebMessage(const std::string& utf8Json) {
         hitTest_.PrepareForForegroundActivation();
         SetForegroundWindow(overlay_.Hwnd());
         webview_.FocusWebView();
-      } else if (mode_ == OverlayMode::Play) {
+      } else if (mode_ == OverlayMode::Passive) {
         RestoreTargetForegroundIfOwned();
       }
       SyncHotkeysAndFocus();
@@ -204,7 +344,7 @@ void AppController::OnWebMessage(const std::string& utf8Json) {
   }
 
   if (type == "vbucksInteraction") {
-    if (mode_ == OverlayMode::Play && !drawerOpen_) {
+    if (mode_ == OverlayMode::Passive && !drawerOpen_) {
       RestoreTargetForegroundIfOwned();
     }
     return;
@@ -218,12 +358,8 @@ void AppController::OnHotkey(int hotkeyId) {
     case HotkeyManager::kHotkeyAdd1000:
       webview_.PostJson(R"({"type":"hotkey","action":"add1000"})");
       break;
-    case HotkeyManager::kHotkeyToggleShop:
-      if (mode_ == OverlayMode::Play) {
-        hitTest_.PrepareForForegroundActivation();
-        SetForegroundWindow(overlay_.Hwnd());
-      }
-      webview_.PostJson(R"({"type":"hotkey","action":"toggleShop"})");
+    case HotkeyManager::kHotkeyToggleIntercept:
+      webview_.PostJson(R"({"type":"hotkey","action":"toggleIntercept"})");
       break;
     case HotkeyManager::kHotkeyToggleDrawer:
       if (!drawerOpen_) {
@@ -231,6 +367,21 @@ void AppController::OnHotkey(int hotkeyId) {
         SetForegroundWindow(overlay_.Hwnd());
       }
       webview_.PostJson(R"({"type":"hotkey","action":"toggleDrawer"})");
+      break;
+    case HotkeyManager::kHotkeyCalibrate:
+      hitTest_.PrepareForForegroundActivation();
+      SetForegroundWindow(overlay_.Hwnd());
+      webview_.PostJson(R"({"type":"hotkey","action":"toggleCalibration"})");
+      break;
+    case HotkeyManager::kHotkeyPurchase:
+      hitTest_.PrepareForForegroundActivation();
+      SetForegroundWindow(overlay_.Hwnd());
+      TriggerOcrAction("purchase");
+      break;
+    case HotkeyManager::kHotkeyGift:
+      hitTest_.PrepareForForegroundActivation();
+      SetForegroundWindow(overlay_.Hwnd());
+      TriggerOcrAction("gift");
       break;
     default:
       break;

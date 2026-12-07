@@ -1,8 +1,8 @@
 import React from 'react';
-import { ShopItem } from '../types/shop';
+import { ActiveCosmeticItem } from '../types/shop';
 
 interface CosmeticArtProps {
-  item: ShopItem;
+  item: ActiveCosmeticItem;
   large?: boolean;
 }
 

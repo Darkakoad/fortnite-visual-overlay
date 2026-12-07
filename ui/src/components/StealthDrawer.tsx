@@ -1,19 +1,18 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { HudAlignment } from '../types/shop';
-import { DEFAULT_HUD_ALIGNMENT } from '../data/shopItems';
+import { Crosshair, RotateCcw } from 'lucide-react';
 import { VBucksIcon } from './VBucksIcon';
 
 interface StealthDrawerProps {
   open: boolean;
   balance: number;
-  ownedCount: number;
-  alignment: HudAlignment;
+  interceptShopButtons: boolean;
   drawerRef: React.RefObject<HTMLDivElement>;
   onAddVBucks: (amount: number) => void;
   onSetVBucks: (amount: number) => void;
-  onResetOwned: () => void;
-  onUpdateAlignment: (next: HudAlignment) => void;
+  onToggleCalibration: () => void;
+  onToggleIntercept: () => void;
+  onResetLayout: () => void;
   onClose: () => void;
 }
 
@@ -22,17 +21,16 @@ const PRESETS = [1000, 2800, 5000, 13500];
 export const StealthDrawer: React.FC<StealthDrawerProps> = ({
   open,
   balance,
-  ownedCount,
-  alignment,
+  interceptShopButtons,
   drawerRef,
   onAddVBucks,
   onSetVBucks,
-  onResetOwned,
-  onUpdateAlignment,
+  onToggleCalibration,
+  onToggleIntercept,
+  onResetLayout,
   onClose,
 }) => {
   const [customInput, setCustomInput] = useState<string>(String(balance));
-  const [showAlign, setShowAlign] = useState<boolean>(false);
 
   useEffect(() => {
     if (open) {
@@ -68,9 +66,10 @@ export const StealthDrawer: React.FC<StealthDrawerProps> = ({
             position: 'fixed',
             right: '20px',
             bottom: '20px',
-            width: '312px',
+            width: '316px',
             zIndex: 120,
-            background: 'linear-gradient(180deg, rgba(10, 16, 30, 0.96) 0%, rgba(6, 10, 20, 0.98) 100%)',
+            background:
+              'linear-gradient(180deg, rgba(10, 16, 30, 0.96) 0%, rgba(6, 10, 20, 0.98) 100%)',
             border: '1px solid rgba(130, 178, 255, 0.28)',
             boxShadow: '0 18px 42px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.08)',
             borderRadius: '10px',
@@ -153,102 +152,47 @@ export const StealthDrawer: React.FC<StealthDrawerProps> = ({
             ))}
           </div>
 
-          {/* Actions Row */}
-          <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/10">
-            <button
-              type="button"
-              data-testid="reset-owned-btn"
-              onClick={onResetOwned}
-              className="fn-display flex-1 py-1.5 px-2.5 rounded bg-rose-600/25 hover:bg-rose-600/45 border border-rose-400/35 text-rose-200 text-xs font-bold tracking-wider cursor-pointer"
-            >
-              RESET OWNED ({ownedCount})
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowAlign((v) => !v)}
-              className="fn-display py-1.5 px-2.5 rounded bg-white/8 hover:bg-white/15 border border-white/15 text-slate-300 text-xs font-bold tracking-wider cursor-pointer"
-            >
-              {showAlign ? 'HIDE ALIGN' : 'ALIGN HUD'}
-            </button>
-          </div>
-
-          {/* Optional HUD Alignment Fine-Tuner */}
-          {showAlign && (
-            <div className="mt-2.5 pt-2.5 border-t border-white/10 space-y-2 text-[11px] text-slate-300">
-              <div className="flex items-center justify-between">
-                <span>V-Bucks X ({alignment.vbucksOffsetX}px)</span>
-                <input
-                  type="range"
-                  min={-240}
-                  max={240}
-                  value={alignment.vbucksOffsetX}
-                  onChange={(e) =>
-                    onUpdateAlignment({ ...alignment, vbucksOffsetX: Number(e.target.value) })
-                  }
-                  className="w-28 accent-yellow-300"
-                />
-              </div>
-              <div className="flex items-center justify-between">
-                <span>V-Bucks Y ({alignment.vbucksOffsetY}px)</span>
-                <input
-                  type="range"
-                  min={-80}
-                  max={120}
-                  value={alignment.vbucksOffsetY}
-                  onChange={(e) =>
-                    onUpdateAlignment({ ...alignment, vbucksOffsetY: Number(e.target.value) })
-                  }
-                  className="w-28 accent-yellow-300"
-                />
-              </div>
-              <div className="flex items-center justify-between">
-                <span>Shop Tab X ({alignment.shopTabOffsetX}px)</span>
-                <input
-                  type="range"
-                  min={-240}
-                  max={240}
-                  value={alignment.shopTabOffsetX}
-                  onChange={(e) =>
-                    onUpdateAlignment({ ...alignment, shopTabOffsetX: Number(e.target.value) })
-                  }
-                  className="w-28 accent-yellow-300"
-                />
-              </div>
-              <div className="flex items-center justify-between">
-                <span>Shop Tab Y ({alignment.shopTabOffsetY}px)</span>
-                <input
-                  type="range"
-                  min={-80}
-                  max={120}
-                  value={alignment.shopTabOffsetY}
-                  onChange={(e) =>
-                    onUpdateAlignment({ ...alignment, shopTabOffsetY: Number(e.target.value) })
-                  }
-                  className="w-28 accent-yellow-300"
-                />
-              </div>
-              <div className="flex items-center justify-between">
-                <span>HUD Scale ({Math.round(alignment.hudScale * 100)}%)</span>
-                <input
-                  type="range"
-                  min={70}
-                  max={135}
-                  value={Math.round(alignment.hudScale * 100)}
-                  onChange={(e) =>
-                    onUpdateAlignment({ ...alignment, hudScale: Number(e.target.value) / 100 })
-                  }
-                  className="w-28 accent-yellow-300"
-                />
-              </div>
+          {/* Calibration & Shop Intercept Actions */}
+          <div className="space-y-1.5 pt-2 border-t border-white/10">
+            <div className="flex items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => onUpdateAlignment(DEFAULT_HUD_ALIGNMENT)}
-                className="w-full py-1 rounded bg-white/10 hover:bg-white/20 text-[11px] font-semibold cursor-pointer"
+                data-testid="drawer-calibrate-btn"
+                onClick={onToggleCalibration}
+                className="fn-display flex-1 inline-flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded bg-[#f7ff19]/15 hover:bg-[#f7ff19]/25 border border-[#f7ff19]/45 text-[#f7ff19] text-xs font-bold tracking-wider cursor-pointer"
               >
-                Reset HUD Alignment
+                <Crosshair size={13} />
+                CALIBRATE (F9)
+              </button>
+              <button
+                type="button"
+                data-testid="drawer-reset-layout-btn"
+                onClick={onResetLayout}
+                title="Reset Layout Defaults"
+                className="fn-display inline-flex items-center justify-center gap-1 py-1.5 px-2.5 rounded bg-white/8 hover:bg-white/15 border border-white/15 text-slate-300 text-xs font-bold tracking-wider cursor-pointer"
+              >
+                <RotateCcw size={12} />
+                RESET
               </button>
             </div>
-          )}
+
+            <button
+              type="button"
+              data-testid="toggle-intercept-btn"
+              onClick={onToggleIntercept}
+              className={`fn-display w-full py-1.5 px-2.5 rounded border text-xs font-bold tracking-wider cursor-pointer ${
+                interceptShopButtons
+                  ? 'bg-emerald-500/20 border-emerald-400/45 text-emerald-200 hover:bg-emerald-500/30'
+                  : 'bg-white/8 border-white/15 text-slate-300 hover:bg-white/15'
+              }`}
+            >
+              SHOP HITBOXES (F2): {interceptShopButtons ? 'ACTIVE' : 'PAUSED'}
+            </button>
+
+            <div className="text-[10px] text-slate-400 text-center pt-0.5">
+              Hotkeys: F3 Purchase • F4 Gift • F9 Align • NumPad+ +1,000
+            </div>
+          </div>
         </motion.div>
       )}
     </AnimatePresence>

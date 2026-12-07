@@ -1,0 +1,404 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  CalibrationTargetKey,
+  NormalizedRect,
+  OverlayLayout,
+} from '../types/shop';
+import { DEFAULT_OVERLAY_LAYOUT } from '../data/giftConfig';
+
+interface CalibrationOverlayProps {
+  layout: OverlayLayout;
+  viewportWidth: number;
+  viewportHeight: number;
+  onUpdateLayout: (next: OverlayLayout) => void;
+  onClose: () => void;
+}
+
+type ResizeHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
+
+interface DragSession {
+  key: CalibrationTargetKey;
+  mode: 'move' | 'resize';
+  handle?: ResizeHandle;
+  startX: number;
+  startY: number;
+  startRect: NormalizedRect;
+}
+
+const TARGET_META: Array<{
+  key: CalibrationTargetKey;
+  label: string;
+  color: string;
+  badgeBg: string;
+}> = [
+  {
+    key: 'vbucks',
+    label: '1. V-BUCKS COVER PILL',
+    color: '#f7ff19',
+    badgeBg: 'rgba(247, 255, 25, 0.92)',
+  },
+  {
+    key: 'purchaseBtn',
+    label: '2. PURCHASE HITBOX',
+    color: '#4ade80',
+    badgeBg: 'rgba(74, 222, 128, 0.92)',
+  },
+  {
+    key: 'giftBtn',
+    label: '3. BUY AS A GIFT HITBOX',
+    color: '#38bdf8',
+    badgeBg: 'rgba(56, 189, 248, 0.92)',
+  },
+];
+
+const HANDLES: Array<{ id: ResizeHandle; style: React.CSSProperties; cursor: string }> = [
+  { id: 'nw', style: { top: -5, left: -5 }, cursor: 'nwse-resize' },
+  { id: 'n', style: { top: -5, left: '50%', transform: 'translateX(-50%)' }, cursor: 'ns-resize' },
+  { id: 'ne', style: { top: -5, right: -5 }, cursor: 'nesw-resize' },
+  { id: 'e', style: { top: '50%', right: -5, transform: 'translateY(-50%)' }, cursor: 'ew-resize' },
+  { id: 'se', style: { bottom: -5, right: -5 }, cursor: 'nwse-resize' },
+  { id: 's', style: { bottom: -5, left: '50%', transform: 'translateX(-50%)' }, cursor: 'ns-resize' },
+  { id: 'sw', style: { bottom: -5, left: -5 }, cursor: 'nesw-resize' },
+  { id: 'w', style: { top: '50%', left: -5, transform: 'translateY(-50%)' }, cursor: 'ew-resize' },
+];
+
+function clampRect(r: NormalizedRect, minWPct: number, minHPct: number): NormalizedRect {
+  const wPct = Math.max(minWPct, Math.min(95, r.wPct));
+  const hPct = Math.max(minHPct, Math.min(95, r.hPct));
+  const xPct = Math.max(0, Math.min(100 - wPct, r.xPct));
+  const yPct = Math.max(0, Math.min(100 - hPct, r.yPct));
+  return {
+    xPct: Number(xPct.toFixed(4)),
+    yPct: Number(yPct.toFixed(4)),
+    wPct: Number(wPct.toFixed(4)),
+    hPct: Number(hPct.toFixed(4)),
+  };
+}
+
+export const CalibrationOverlay: React.FC<CalibrationOverlayProps> = ({
+  layout,
+  viewportWidth,
+  viewportHeight,
+  onUpdateLayout,
+  onClose,
+}) => {
+  const [selected, setSelected] = useState<CalibrationTargetKey>('vbucks');
+  const [snapGuideX, setSnapGuideX] = useState<number | null>(null);
+  const dragRef = useRef<DragSession | null>(null);
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
+
+  const vw = Math.max(320, viewportWidth || 1920);
+  const vh = Math.max(240, viewportHeight || 1080);
+
+  const nudgeSelected = useCallback(
+    (dxPx: number, dyPx: number, resizeMode: boolean) => {
+      const cur = layoutRef.current;
+      const r = cur[selected];
+      const dxPct = (dxPx / vw) * 100;
+      const dyPct = (dyPx / vh) * 100;
+      const minWPct = (24 / vw) * 100;
+      const minHPct = (16 / vh) * 100;
+
+      const updated = resizeMode
+        ? clampRect(
+            { ...r, wPct: r.wPct + dxPct, hPct: r.hPct + dyPct },
+            minWPct,
+            minHPct
+          )
+        : clampRect(
+            { ...r, xPct: r.xPct + dxPct, yPct: r.yPct + dyPct },
+            minWPct,
+            minHPct
+          );
+
+      onUpdateLayout({ ...cur, [selected]: updated });
+    },
+    [selected, vw, vh, onUpdateLayout]
+  );
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === '1') {
+        e.preventDefault();
+        setSelected('vbucks');
+        return;
+      }
+      if (e.key === '2') {
+        e.preventDefault();
+        setSelected('purchaseBtn');
+        return;
+      }
+      if (e.key === '3') {
+        e.preventDefault();
+        setSelected('giftBtn');
+        return;
+      }
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        onClose();
+        return;
+      }
+
+      const step = 1;
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        nudgeSelected(-step, 0, e.shiftKey);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        nudgeSelected(step, 0, e.shiftKey);
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        nudgeSelected(0, -step, e.shiftKey);
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        nudgeSelected(0, step, e.shiftKey);
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [nudgeSelected, onClose]);
+
+  useEffect(() => {
+    const onMouseMove = (e: MouseEvent) => {
+      const drag = dragRef.current;
+      if (!drag) return;
+
+      const dxPct = ((e.clientX - drag.startX) / vw) * 100;
+      const dyPct = ((e.clientY - drag.startY) / vh) * 100;
+      const minWPct = (24 / vw) * 100;
+      const minHPct = (16 / vh) * 100;
+      const snapThresholdPct = (6 / vw) * 100;
+
+      let nextRect: NormalizedRect = { ...drag.startRect };
+
+      if (drag.mode === 'move') {
+        nextRect.xPct = drag.startRect.xPct + dxPct;
+        nextRect.yPct = drag.startRect.yPct + dyPct;
+      } else if (drag.handle) {
+        const h = drag.handle;
+        if (h.includes('e')) {
+          nextRect.wPct = drag.startRect.wPct + dxPct;
+        }
+        if (h.includes('s')) {
+          nextRect.hPct = drag.startRect.hPct + dyPct;
+        }
+        if (h.includes('w')) {
+          const maxLeft = drag.startRect.xPct + drag.startRect.wPct - minWPct;
+          const newX = Math.min(maxLeft, drag.startRect.xPct + dxPct);
+          nextRect.wPct = drag.startRect.xPct + drag.startRect.wPct - newX;
+          nextRect.xPct = newX;
+        }
+        if (h.includes('n')) {
+          const maxTop = drag.startRect.yPct + drag.startRect.hPct - minHPct;
+          const newY = Math.min(maxTop, drag.startRect.yPct + dyPct);
+          nextRect.hPct = drag.startRect.yPct + drag.startRect.hPct - newY;
+          nextRect.yPct = newY;
+        }
+      }
+
+      // Snap PURCHASE and BUY AS A GIFT edges/widths cleanly to each other
+      let guide: number | null = null;
+      const siblingKey: CalibrationTargetKey | null =
+        drag.key === 'purchaseBtn'
+          ? 'giftBtn'
+          : drag.key === 'giftBtn'
+            ? 'purchaseBtn'
+            : null;
+      if (siblingKey) {
+        const sibling = layoutRef.current[siblingKey];
+        if (Math.abs(nextRect.xPct - sibling.xPct) <= snapThresholdPct) {
+          nextRect.xPct = sibling.xPct;
+          guide = sibling.xPct;
+        }
+        if (
+          drag.mode === 'resize' &&
+          Math.abs(nextRect.wPct - sibling.wPct) <= snapThresholdPct
+        ) {
+          nextRect.wPct = sibling.wPct;
+        }
+      }
+      setSnapGuideX(guide);
+
+      const clamped = clampRect(nextRect, minWPct, minHPct);
+      onUpdateLayout({ ...layoutRef.current, [drag.key]: clamped });
+    };
+
+    const onMouseUp = () => {
+      if (dragRef.current) {
+        dragRef.current = null;
+        setSnapGuideX(null);
+      }
+    };
+
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onMouseUp);
+    return () => {
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+    };
+  }, [vw, vh, onUpdateLayout]);
+
+  const startDrag = (
+    e: React.MouseEvent,
+    key: CalibrationTargetKey,
+    mode: 'move' | 'resize',
+    handle?: ResizeHandle
+  ) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setSelected(key);
+    dragRef.current = {
+      key,
+      mode,
+      handle,
+      startX: e.clientX,
+      startY: e.clientY,
+      startRect: layout[key],
+    };
+  };
+
+  const selRect = layout[selected];
+  const selPx = {
+    x: Math.round((selRect.xPct / 100) * vw),
+    y: Math.round((selRect.yPct / 100) * vh),
+    w: Math.round((selRect.wPct / 100) * vw),
+    h: Math.round((selRect.hPct / 100) * vh),
+  };
+
+  return (
+    <div
+      data-testid="calibration-overlay"
+      className="fixed inset-0 z-[110] pointer-events-auto select-none"
+      style={{ background: 'rgba(4, 8, 18, 0.28)' }}
+    >
+      {/* Snap alignment line */}
+      {snapGuideX !== null && (
+        <div
+          aria-hidden="true"
+          style={{
+            position: 'fixed',
+            left: `${snapGuideX}%`,
+            top: 0,
+            bottom: 0,
+            width: '1px',
+            background: '#38bdf8',
+            boxShadow: '0 0 8px #38bdf8',
+            pointerEvents: 'none',
+          }}
+        />
+      )}
+
+      {/* Calibration Toolbar */}
+      <div
+        className="fixed top-2 left-1/2 -translate-x-1/2 flex flex-wrap items-center gap-3 px-4 py-2 rounded-lg border border-sky-300/40 text-white shadow-2xl"
+        style={{
+          background: 'rgba(8, 13, 28, 0.94)',
+          backdropFilter: 'blur(10px)',
+          zIndex: 130,
+        }}
+      >
+        <span className="fn-display text-sm font-black tracking-wider text-[#f7ff19]">
+          CALIBRATION (F9)
+        </span>
+        <span className="text-[11px] text-slate-300">
+          Drag/Resize • Arrows = 1px nudge • Shift+Arrows = 1px resize
+        </span>
+        <span
+          data-testid="calibration-coords"
+          className="px-2 py-0.5 rounded bg-black/55 border border-white/15 font-mono text-[11px] text-sky-200"
+        >
+          {selected}: {selPx.x},{selPx.y} ({selPx.w}x{selPx.h}px) | {selRect.xPct.toFixed(1)}%,{selRect.yPct.toFixed(1)}%
+        </span>
+        <button
+          type="button"
+          data-testid="calibration-reset-btn"
+          onClick={() => onUpdateLayout(DEFAULT_OVERLAY_LAYOUT)}
+          className="fn-display px-2.5 py-1 rounded bg-white/10 hover:bg-white/20 text-xs font-bold tracking-wider cursor-pointer"
+        >
+          RESET
+        </button>
+        <button
+          type="button"
+          data-testid="calibration-done-btn"
+          onClick={onClose}
+          className="fn-display px-3 py-1 rounded bg-[#f7ff19] hover:bg-[#ffff66] text-slate-950 text-xs font-black tracking-wider cursor-pointer"
+        >
+          DONE (F9)
+        </button>
+      </div>
+
+      {/* Draggable & Resizable Calibration Frames */}
+      {TARGET_META.map((meta) => {
+        const rect = layout[meta.key];
+        const isSelected = selected === meta.key;
+
+        return (
+          <div
+            key={meta.key}
+            data-testid={`calib-frame-${meta.key}`}
+            onMouseDown={(e) => startDrag(e, meta.key, 'move')}
+            style={{
+              position: 'fixed',
+              left: `${rect.xPct}%`,
+              top: `${rect.yPct}%`,
+              width: `${rect.wPct}%`,
+              height: `${rect.hPct}%`,
+              border: `2px ${isSelected ? 'solid' : 'dashed'} ${meta.color}`,
+              background:
+                meta.key === 'vbucks'
+                  ? 'rgba(17, 22, 37, 0.85)'
+                  : `${meta.color}1e`,
+              boxShadow: isSelected
+                ? `0 0 0 1px rgba(255,255,255,0.6), 0 0 18px ${meta.color}66`
+                : 'none',
+              cursor: 'move',
+              zIndex: isSelected ? 125 : 120,
+            }}
+          >
+            {/* Label Tag */}
+            <div
+              style={{
+                position: 'absolute',
+                left: '-2px',
+                top: meta.key === 'vbucks' ? 'calc(100% + 4px)' : '-22px',
+                background: meta.badgeBg,
+                color: '#090d16',
+                padding: '1px 7px',
+                borderRadius: '4px',
+                fontSize: '11px',
+                fontWeight: 900,
+                letterSpacing: '0.04em',
+                whiteSpace: 'nowrap',
+                pointerEvents: 'none',
+              }}
+              className="fn-display"
+            >
+              {meta.label}
+            </div>
+
+            {/* 8 Resize Handles */}
+            {HANDLES.map((h) => (
+              <div
+                key={h.id}
+                data-testid={`calib-handle-${meta.key}-${h.id}`}
+                onMouseDown={(e) => startDrag(e, meta.key, 'resize', h.id)}
+                style={{
+                  position: 'absolute',
+                  width: '10px',
+                  height: '10px',
+                  borderRadius: '2px',
+                  background: '#ffffff',
+                  border: `2px solid ${meta.color}`,
+                  cursor: h.cursor,
+                  ...h.style,
+                }}
+              />
+            ))}
+          </div>
+        );
+      })}
+    </div>
+  );
+};

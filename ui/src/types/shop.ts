@@ -1,27 +1,42 @@
 export type Rarity = 'uncommon' | 'rare' | 'epic' | 'legendary' | 'icon';
 
-export type ShopCategory = 'Featured' | 'Daily' | 'Icon Series' | 'Bundles';
+export type ItemKind =
+  | 'Outfit'
+  | 'Pickaxe'
+  | 'Emote'
+  | 'Glider'
+  | 'Back Bling'
+  | 'Bundle';
 
-export type ItemKind = 'Outfit' | 'Pickaxe' | 'Emote' | 'Glider' | 'Back Bling' | 'Bundle';
-
-export type OverlayMode = 'play' | 'shop';
+export type OverlayMode = 'passive' | 'modal';
 
 export type GiftThemeId = 'red_gold' | 'blue_silver' | 'purple' | 'pink';
 
-export interface ShopItem {
+export type CalibrationTargetKey = 'vbucks' | 'purchaseBtn' | 'giftBtn';
+
+export interface NormalizedRect {
+  xPct: number;
+  yPct: number;
+  wPct: number;
+  hPct: number;
+}
+
+export interface OverlayLayout {
+  vbucks: NormalizedRect;
+  purchaseBtn: NormalizedRect;
+  giftBtn: NormalizedRect;
+}
+
+export interface ActiveCosmeticItem {
   id: string;
   name: string;
   kind: ItemKind;
   rarity: Rarity;
-  category: ShopCategory;
   price: number;
-  description: string;
-  setLabel?: string;
   artVariant: string;
   accentColor: string;
   secondaryColor: string;
-  bundleIncludes?: string[];
-  featuredWide?: boolean;
+  usedOcr?: boolean;
 }
 
 export interface GiftTheme {
@@ -33,14 +48,6 @@ export interface GiftTheme {
   ribbon: string;
   ribbonHighlight: string;
   glow: string;
-}
-
-export interface HudAlignment {
-  vbucksOffsetX: number;
-  vbucksOffsetY: number;
-  shopTabOffsetX: number;
-  shopTabOffsetY: number;
-  hudScale: number;
 }
 
 export interface RectPayload {
@@ -55,8 +62,10 @@ export interface HitRectsMessage {
   dpr: number;
   viewportWidth: number;
   viewportHeight: number;
+  interceptShopButtons: boolean;
   vbucks: RectPayload | null;
-  shopTab: RectPayload | null;
+  purchaseBtn: RectPayload | null;
+  giftBtn: RectPayload | null;
   drawer: RectPayload | null;
   toast: RectPayload | null;
 }
@@ -64,7 +73,11 @@ export interface HitRectsMessage {
 export type HostIncomingMessage =
   | {
       type: 'hotkey';
-      action: 'add1000' | 'toggleDrawer' | 'toggleShop';
+      action:
+        | 'add1000'
+        | 'toggleDrawer'
+        | 'toggleCalibration'
+        | 'toggleIntercept';
     }
   | {
       type: 'hostState';
@@ -73,4 +86,16 @@ export type HostIncomingMessage =
       dpi: number;
       foreground: boolean;
       demoMode: boolean;
+    }
+  | {
+      type: 'layoutState';
+      layout: OverlayLayout;
+    }
+  | {
+      type: 'ocrResult';
+      action: 'purchase' | 'gift';
+      itemName: string;
+      price: number;
+      itemKind: string;
+      usedOcr: boolean;
     };

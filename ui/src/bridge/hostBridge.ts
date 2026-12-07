@@ -1,4 +1,9 @@
-import { HitRectsMessage, HostIncomingMessage, OverlayMode } from '../types/shop';
+import {
+  HitRectsMessage,
+  HostIncomingMessage,
+  OverlayLayout,
+  OverlayMode,
+} from '../types/shop';
 
 interface ChromeWebView {
   postMessage: (message: unknown) => void;
@@ -42,6 +47,12 @@ export const hostBridge = {
   },
   notifyHitRects(payload: Omit<HitRectsMessage, 'type'>): void {
     postToHost({ type: 'hitRects', ...payload });
+  },
+  notifySaveLayout(layout: OverlayLayout): void {
+    postToHost({ type: 'saveLayout', ...layout });
+  },
+  notifyTriggerAction(action: 'purchase' | 'gift'): void {
+    postToHost({ type: 'triggerAction', action });
   },
   subscribe(handler: (msg: HostIncomingMessage) => void): () => void {
     const wv = window.chrome?.webview;

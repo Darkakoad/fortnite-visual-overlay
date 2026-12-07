@@ -2,7 +2,7 @@ import { render, screen, fireEvent, act } from '@testing-library/react';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import App from '../App';
 
-describe('Fortnite Visual Overlay UI', () => {
+describe('Fortnite Infinite Visual Overlay UI', () => {
   beforeEach(() => {
     localStorage.clear();
     vi.useFakeTimers();
@@ -25,33 +25,37 @@ describe('Fortnite Visual Overlay UI', () => {
     vi.unstubAllGlobals();
   });
 
-  it('starts in transparent PLAY lobby mode with persistent V-Bucks badge and invisible SHOP trigger', () => {
+  it('starts in transparent passive mode with opaque #111625 V-Bucks pill at 85.8%, 3.6% and real action hitboxes', () => {
     render(<App />);
-    expect(screen.getByTestId('vbucks-badge')).toBeInTheDocument();
+    const badge = screen.getByTestId('vbucks-badge');
+    expect(badge).toBeInTheDocument();
+    expect(badge.style.left).toBe('85.8%');
+    expect(badge.style.top).toBe('3.6%');
+    const pillInner = badge.firstElementChild as HTMLElement;
+    expect(pillInner.style.backgroundColor).toBe('rgb(17, 22, 37)'); // #111625 opaque
     expect(screen.getByTestId('vbucks-amount')).toHaveTextContent('1,250');
-    expect(screen.getByTestId('lobby-shop-trigger')).toHaveAttribute('tabindex', '-1');
-    expect(screen.getByTestId('vbucks-coin-hotspot')).toHaveAttribute('tabindex', '-1');
+
+    expect(screen.getByTestId('real-purchase-hitbox')).toBeInTheDocument();
+    expect(screen.getByTestId('real-gift-hitbox')).toBeInTheDocument();
     expect(screen.queryByTestId('shop-view')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('stealth-drawer')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('calibration-overlay')).not.toBeInTheDocument();
   });
 
-  it('silently adds +2,800 V-Bucks on double-click or right-click of the V-Bucks icon with zero popups', async () => {
+  it('silently adds +2,800 V-Bucks on double-click or right-click of the V-Bucks coin without stealing focus', async () => {
     render(<App />);
     const coin = screen.getByTestId('vbucks-coin-hotspot');
 
-    // Right-click adds +2,800 (1250 -> 4050) without focusing the hidden hotspot
-    const rDown = new MouseEvent('mousedown', { button: 2, bubbles: true, cancelable: true });
-    coin.dispatchEvent(rDown);
-    expect(rDown.defaultPrevented).toBe(true);
-    fireEvent.contextMenu(coin);
+    const rightMouseDown = new MouseEvent('mousedown', { bubbles: true, cancelable: true, button: 2 });
+    coin.dispatchEvent(rightMouseDown);
+    expect(rightMouseDown.defaultPrevented).toBe(true);
     expect(document.activeElement).not.toBe(coin);
+
+    fireEvent.contextMenu(coin);
     await act(async () => {
       vi.advanceTimersByTime(800);
     });
     expect(screen.getByTestId('vbucks-amount')).toHaveTextContent('4,050');
-    expect(screen.queryByTestId('stealth-drawer')).not.toBeInTheDocument();
 
-    // Double-click adds another +2,800 (4050 -> 6850)
     fireEvent.doubleClick(coin);
     await act(async () => {
       vi.advanceTimersByTime(800);
@@ -59,65 +63,58 @@ describe('Fortnite Visual Overlay UI', () => {
     expect(screen.getByTestId('vbucks-amount')).toHaveTextContent('6,850');
   });
 
-  it('supports NumPad+ (+1,000) and Shift+V stealth drawer presets, custom amount, and reset owned', async () => {
+  it('supports NumPad+ (+1,000), Shift+V drawer presets/custom amount, and F2 hitbox toggle', async () => {
     render(<App />);
 
-    // NumPad + adds 1,000 (1250 -> 2250)
     fireEvent.keyDown(window, { code: 'NumpadAdd', key: '+' });
     await act(async () => {
       vi.advanceTimersByTime(800);
     });
     expect(screen.getByTestId('vbucks-amount')).toHaveTextContent('2,250');
 
-    // Shift+V toggles drawer open
     fireEvent.keyDown(window, { shiftKey: true, key: 'V' });
     expect(screen.getByTestId('stealth-drawer')).toBeInTheDocument();
 
-    // Quick preset +13,500 (2250 -> 15,750)
     fireEvent.click(screen.getByTestId('preset-13500'));
     await act(async () => {
       vi.advanceTimersByTime(800);
     });
     expect(screen.getByTestId('vbucks-amount')).toHaveTextContent('15,750');
 
-    // Custom exact amount 5000
-    const input = screen.getByTestId('custom-vbucks-input');
-    fireEvent.change(input, { target: { value: '5000' } });
+    fireEvent.change(screen.getByTestId('custom-vbucks-input'), { target: { value: '5000' } });
     fireEvent.click(screen.getByTestId('set-vbucks-btn'));
     await act(async () => {
       vi.advanceTimersByTime(800);
     });
     expect(screen.getByTestId('vbucks-amount')).toHaveTextContent('5,000');
 
-    // Shift+V again hides drawer
+    // F2 toggles real action hitboxes pause/active
+    fireEvent.click(screen.getByTestId('toggle-intercept-btn'));
+    expect(screen.queryByTestId('real-purchase-hitbox')).not.toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'F2' });
+    expect(screen.getByTestId('real-purchase-hitbox')).toBeInTheDocument();
+
     fireEvent.keyDown(window, { shiftKey: true, key: 'V' });
     await act(async () => {
-      vi.advanceTimersByTime(1000);
+      vi.advanceTimersByTime(500);
     });
     expect(screen.queryByTestId('stealth-drawer')).not.toBeInTheDocument();
   });
 
-  it('opens SHOP via trigger or F2, displays 14 cards & ticking countdown, and handles 1.2s hold-to-purchase & early release drain', async () => {
+  it('handles 1.2s hold-to-purchase via hitbox/F3, early release drain, and PurchaseCelebration', async () => {
     render(<App />);
-
-    // Open Shop
-    fireEvent.click(screen.getByTestId('lobby-shop-trigger'));
-    expect(screen.getByTestId('shop-view')).toBeInTheDocument();
-    expect(screen.getByTestId('shop-reset-timer')).toHaveTextContent('23:59:59');
-
-    // Advance 2 seconds -> countdown ticks
+    fireEvent.keyDown(window, { code: 'NumpadAdd', key: '+' });
     await act(async () => {
-      vi.advanceTimersByTime(2000);
+      vi.advanceTimersByTime(800);
     });
-    expect(screen.getByTestId('shop-reset-timer')).toHaveTextContent('23:59:57');
+    expect(screen.getByTestId('vbucks-amount')).toHaveTextContent('2,250');
 
-    // Inspect Aura (800 V-Bucks; we have 1,250)
-    fireEvent.click(screen.getByTestId('shop-card-daily-aura-classic'));
-    expect(screen.getByTestId('item-inspection-modal')).toBeInTheDocument();
+    // Click invisible real PURCHASE hitbox
+    fireEvent.click(screen.getByTestId('real-purchase-hitbox'));
+    expect(screen.getByTestId('purchase-modal')).toBeInTheDocument();
 
     const purchaseBtn = screen.getByTestId('purchase-hold-btn');
-
-    // Early release after 500ms does NOT purchase and drains back to 0
+    // Early release drains back
     fireEvent.mouseDown(purchaseBtn, { button: 0 });
     await act(async () => {
       vi.advanceTimersByTime(500);
@@ -128,83 +125,62 @@ describe('Fortnite Visual Overlay UI', () => {
     });
     expect(screen.queryByTestId('purchase-celebration')).not.toBeInTheDocument();
 
-    // Full 1.2s hold completes purchase!
-    fireEvent.mouseDown(purchaseBtn, { button: 0 });
+    // Full 1.2s hold via Space completes purchase
+    fireEvent.keyDown(window, { code: 'Space', key: ' ' });
     await act(async () => {
       vi.advanceTimersByTime(1350);
     });
-    expect(screen.getByTestId('purchase-celebration')).toBeInTheDocument();
+    fireEvent.keyUp(window, { code: 'Space', key: ' ' });
 
-    // Balance deducted (1250 - 800 = 450)
+    expect(screen.getByTestId('purchase-celebration')).toBeInTheDocument();
     await act(async () => {
       vi.advanceTimersByTime(800);
     });
-    expect(screen.getByTestId('vbucks-amount')).toHaveTextContent('450');
+    expect(screen.getByTestId('vbucks-amount')).toHaveTextContent('750');
 
-    // Claim returns to shop with item marked OWNED
     fireEvent.click(screen.getByTestId('claim-item-btn'));
     await act(async () => {
       vi.advanceTimersByTime(300);
     });
-    expect(screen.getByTestId('owned-badge-daily-aura-classic')).toBeInTheDocument();
-
-    // Reset Owned Items in Shift+V drawer clears OWNED badge
-    fireEvent.keyDown(window, { shiftKey: true, key: 'V' });
-    fireEvent.click(screen.getByTestId('reset-owned-btn'));
-    expect(screen.queryByTestId('owned-badge-daily-aura-classic')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('purchase-celebration')).not.toBeInTheDocument();
   });
 
-  it('shows red shake and Not Enough V-Bucks notice when balance is insufficient', async () => {
+  it('shows red shake and Not Enough V-Bucks notice when balance is below item price', async () => {
     render(<App />);
-    fireEvent.keyDown(window, { key: 'F2' });
+    // Starting balance 1,250 < 1,500
+    fireEvent.keyDown(window, { key: 'F3' });
+    expect(screen.getByTestId('purchase-modal')).toBeInTheDocument();
 
-    // Omega Knight costs 2000; starting balance is 1250
-    fireEvent.click(screen.getByTestId('shop-card-featured-black-knight-reborn'));
     fireEvent.mouseDown(screen.getByTestId('purchase-hold-btn'), { button: 0 });
-
     expect(screen.getByTestId('not-enough-vbucks-notice')).toBeInTheDocument();
-    expect(screen.getByTestId('not-enough-vbucks-notice')).toHaveTextContent('Need 750 more V-Bucks');
+    expect(screen.getByTestId('not-enough-vbucks-notice')).toHaveTextContent('Need 250 more V-Bucks');
   });
 
-  it('completes custom username gifting flow, 4 themes, custom note, 1.2s hold, and multi-stage Gift Sent screen', async () => {
+  it('completes gifting flow via F4/hitbox with custom username, 4 themes, note, and launch particles', async () => {
     render(<App />);
-    // Give enough V-Bucks via NumPad+ (1250 -> 2250)
     fireEvent.keyDown(window, { code: 'NumpadAdd', key: '+' });
     await act(async () => {
-      vi.advanceTimersByTime(700);
+      vi.advanceTimersByTime(800);
     });
 
-    fireEvent.keyDown(window, { key: 'F2' });
-    fireEvent.click(screen.getByTestId('shop-card-daily-aura-classic'));
-    fireEvent.click(screen.getByTestId('buy-as-gift-btn'));
-
+    fireEvent.click(screen.getByTestId('real-gift-hitbox'));
     expect(screen.getByTestId('gifting-modal')).toBeInTheDocument();
 
-    // Type custom username & select dynamically displayed row
     const userInput = screen.getByTestId('gift-username-input');
     fireEvent.focus(userInput);
     fireEvent.change(userInput, { target: { value: 'VictoryKing99' } });
-    // Typing Shift+V while focused in text input must NOT open stealth drawer
     fireEvent.keyDown(window, { shiftKey: true, key: 'V' });
     expect(screen.queryByTestId('stealth-drawer')).not.toBeInTheDocument();
 
-    const typedRow = screen.getByTestId('typed-recipient-row');
-    expect(typedRow).toHaveTextContent('VictoryKing99');
-    fireEvent.click(typedRow);
-
-    // Step 2: select Purple gift wrap, edit gift note, hold 1.2s to send gift
+    fireEvent.click(screen.getByTestId('typed-recipient-row'));
     fireEvent.click(screen.getByTestId('gift-theme-purple'));
-    const msgInput = screen.getByTestId('gift-message-input');
-    expect(msgInput).toHaveValue('Enjoy your gift!');
-    fireEvent.change(msgInput, { target: { value: 'GGs in ranked!' } });
+    expect(screen.getByTestId('gift-message-input')).toHaveValue('Enjoy your gift!');
 
-    const sendBtn = screen.getByTestId('send-gift-hold-btn');
-    fireEvent.mouseDown(sendBtn, { button: 0 });
+    fireEvent.mouseDown(screen.getByTestId('send-gift-hold-btn'), { button: 0 });
     await act(async () => {
       vi.advanceTimersByTime(1350);
     });
 
-    // Multi-stage animation (lid snap -> ribbon tie -> launch with glowing particles -> GIFT SENT!)
     expect(screen.getByTestId('gift-sent-animation')).toBeInTheDocument();
     await act(async () => {
       vi.advanceTimersByTime(1000);
@@ -219,161 +195,64 @@ describe('Fortnite Visual Overlay UI', () => {
       'Your gift has been sent to VictoryKing99'
     );
 
-    // Continue returns to Shop
     fireEvent.click(screen.getByTestId('gift-continue-btn'));
     await act(async () => {
-      vi.advanceTimersByTime(1000);
-    });
-    expect(screen.queryByTestId('gifting-modal')).not.toBeInTheDocument();
-    expect(screen.getByTestId('shop-view')).toBeInTheDocument();
-  });
-
-  it('supports Spacebar 1.2s hold-to-purchase, 14 cards across 4 sections, and returning to PLAY tab', async () => {
-    render(<App />);
-    fireEvent.keyDown(window, { key: 'F2' });
-
-    // Verify all 4 sections and 14 cards exist
-    expect(screen.getByRole('heading', { name: 'Featured' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Daily' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Icon Series' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Bundles' })).toBeInTheDocument();
-    const cards = document.querySelectorAll('[data-testid^="shop-card-"]');
-    expect(cards.length).toBe(14);
-
-    // Inspect Ice Breaker (500 V-Bucks) and hold Space for 1.2s
-    fireEvent.click(screen.getByTestId('shop-card-daily-ice-breaker'));
-    fireEvent.keyDown(window, { code: 'Space', key: ' ' });
-    await act(async () => {
-      vi.advanceTimersByTime(1350);
-    });
-    fireEvent.keyUp(window, { code: 'Space', key: ' ' });
-
-    expect(screen.getByTestId('purchase-celebration')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('equip-item-btn'));
-    await act(async () => {
-      vi.advanceTimersByTime(1000);
-    });
-    expect(screen.getByTestId('owned-badge-daily-ice-breaker')).toBeInTheDocument();
-
-    // Clicking PLAY returns to transparent lobby
-    fireEvent.click(screen.getByTestId('nav-tab-play'));
-    await act(async () => {
-      vi.advanceTimersByTime(1000);
-    });
-    expect(screen.queryByTestId('shop-view')).not.toBeInTheDocument();
-    expect(screen.getByTestId('lobby-shop-trigger')).toBeInTheDocument();
-  });
-
-  it('blocks gift completion when V-Bucks are insufficient and shows Not Enough V-Bucks', async () => {
-    render(<App />);
-    await act(async () => {
-      fireEvent.keyDown(window, { key: 'F2' });
-    });
-
-    // Omega Knight (2000) > starting balance (1250)
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('shop-card-featured-black-knight-reborn'));
-    });
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('buy-as-gift-btn'));
-    });
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('friend-row-SypherPK'));
-    });
-    await act(async () => {
-      fireEvent.mouseDown(screen.getByTestId('send-gift-hold-btn'), { button: 0 });
-    });
-
-    const notice = screen.getByTestId('not-enough-vbucks-notice');
-    expect(notice).toBeInTheDocument();
-    expect(notice).toHaveTextContent('Need 750 more V-Bucks');
-    expect(notice.style.transform).not.toContain('translateX(-50%)');
-    expect(screen.queryByTestId('gift-sent-animation')).not.toBeInTheDocument();
-  });
-
-  it('ignores Ctrl+Shift+V while syncing StealthDrawer custom amount and supporting Escape', async () => {
-    render(<App />);
-    fireEvent.keyDown(window, { code: 'NumpadAdd', key: '+' });
-    await act(async () => {
-      vi.advanceTimersByTime(800);
-    });
-    expect(screen.getByTestId('vbucks-amount')).toHaveTextContent('2,250');
-
-    // Ctrl+Shift+V must NOT toggle drawer
-    fireEvent.keyDown(window, { ctrlKey: true, shiftKey: true, key: 'V' });
-    expect(screen.queryByTestId('stealth-drawer')).not.toBeInTheDocument();
-
-    // Shift+V opens drawer with synced current balance 2250
-    fireEvent.keyDown(window, { shiftKey: true, key: 'V' });
-    expect(screen.getByTestId('stealth-drawer')).toBeInTheDocument();
-    expect(screen.getByTestId('custom-vbucks-input')).toHaveValue('2250');
-
-    // Escape closes gifting modal back to shop, and also closes inspection modal back to shop
-    fireEvent.keyDown(window, { key: 'F2' });
-    fireEvent.click(screen.getByTestId('shop-card-daily-aura-classic'));
-    expect(screen.getByTestId('item-inspection-modal')).toBeInTheDocument();
-    await act(async () => {
-      fireEvent.keyDown(window, { key: 'Escape' });
-      vi.advanceTimersByTime(300);
-    });
-    expect(screen.queryByTestId('item-inspection-modal')).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByTestId('shop-card-daily-aura-classic'));
-    fireEvent.click(screen.getByTestId('buy-as-gift-btn'));
-    expect(screen.getByTestId('gifting-modal')).toBeInTheDocument();
-    await act(async () => {
-      fireEvent.keyDown(window, { key: 'Escape' });
       vi.advanceTimersByTime(300);
     });
     expect(screen.queryByTestId('gifting-modal')).not.toBeInTheDocument();
-    expect(screen.getByTestId('shop-view')).toBeInTheDocument();
   });
 
-  it('prevents default on Space keyup outside editable inputs while leaving editable inputs untouched', async () => {
+  it('toggles F9 calibration mode with 3 draggable frames and 1px arrow-key nudging', async () => {
     render(<App />);
+    fireEvent.keyDown(window, { key: 'F9' });
+
+    expect(screen.getByTestId('calibration-overlay')).toBeInTheDocument();
+    expect(screen.getByTestId('calib-frame-vbucks')).toBeInTheDocument();
+    expect(screen.getByTestId('calib-frame-purchaseBtn')).toBeInTheDocument();
+    expect(screen.getByTestId('calib-frame-giftBtn')).toBeInTheDocument();
+
+    const initialLeft = screen.getByTestId('calib-frame-vbucks').style.left;
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    const nudgedLeft = screen.getByTestId('calib-frame-vbucks').style.left;
+    expect(nudgedLeft).not.toBe(initialLeft);
+
+    fireEvent.click(screen.getByTestId('calibration-reset-btn'));
+    expect(screen.getByTestId('calib-frame-vbucks').style.left).toBe('85.8%');
+
+    fireEvent.keyDown(window, { key: 'F9' });
+    expect(screen.queryByTestId('calibration-overlay')).not.toBeInTheDocument();
+    expect(screen.getByTestId('vbucks-badge')).toBeInTheDocument();
+  });
+
+  it('consumes ocrResult message from WebView2 host into PurchaseModal', async () => {
+    let listener: ((e: { data: unknown }) => void) | null = null;
+    (window as unknown as { chrome?: unknown }).chrome = {
+      webview: {
+        postMessage: vi.fn(),
+        addEventListener: (_: string, cb: (e: { data: unknown }) => void) => {
+          listener = cb;
+        },
+        removeEventListener: vi.fn(),
+      },
+    };
+
+    render(<App />);
+    expect(listener).not.toBeNull();
     await act(async () => {
-      fireEvent.keyDown(window, { key: 'F2' });
-    });
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('shop-card-daily-ice-breaker'));
+      listener!({
+        data: {
+          type: 'ocrResult',
+          action: 'purchase',
+          itemName: 'GOJO SATORU',
+          price: 1800,
+          itemKind: 'Outfit',
+          usedOcr: true,
+        },
+      });
     });
 
-    const backBtn = screen.getByTestId('inspection-back-btn');
-    backBtn.focus();
-
-    const downEvt = new KeyboardEvent('keydown', { code: 'Space', key: ' ', bubbles: true, cancelable: true });
-    await act(async () => {
-      backBtn.dispatchEvent(downEvt);
-    });
-    expect(downEvt.defaultPrevented).toBe(true);
-
-    const upEvt = new KeyboardEvent('keyup', { code: 'Space', key: ' ', bubbles: true, cancelable: true });
-    await act(async () => {
-      backBtn.dispatchEvent(upEvt);
-    });
-    expect(upEvt.defaultPrevented).toBe(true);
-    expect(screen.getByTestId('item-inspection-modal')).toBeInTheDocument();
-
-    // Open gifting modal step 2 (where HoldConfirmButton is mounted alongside gift-message-input)
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('buy-as-gift-btn'));
-    });
-    await act(async () => {
-      fireEvent.click(screen.getByTestId('friend-row-SypherPK'));
-    });
-    const msgInput = screen.getByTestId('gift-message-input');
-    msgInput.focus();
-
-    const inputKeyDown = new KeyboardEvent('keydown', { code: 'Space', key: ' ', bubbles: true, cancelable: true });
-    await act(async () => {
-      msgInput.dispatchEvent(inputKeyDown);
-    });
-    expect(inputKeyDown.defaultPrevented).toBe(false);
-
-    const inputKeyUp = new KeyboardEvent('keyup', { code: 'Space', key: ' ', bubbles: true, cancelable: true });
-    await act(async () => {
-      msgInput.dispatchEvent(inputKeyUp);
-    });
-    expect(inputKeyUp.defaultPrevented).toBe(false);
+    expect(screen.getByTestId('purchase-item-name')).toHaveTextContent('GOJO SATORU');
+    expect(screen.getByTestId('purchase-item-price')).toHaveTextContent('1,800');
+    delete (window as unknown as { chrome?: unknown }).chrome;
   });
 });

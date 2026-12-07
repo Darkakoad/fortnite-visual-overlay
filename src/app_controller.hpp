@@ -1,10 +1,17 @@
 #pragma once
 
 #include <Windows.h>
+#include <atomic>
+#include <cstdint>
+#include <memory>
+#include <string>
+
 #include "demo_window.hpp"
 #include "hit_test_hook.hpp"
 #include "hotkey_manager.hpp"
+#include "layout_store.hpp"
 #include "overlay_window.hpp"
+#include "screen_ocr.hpp"
 #include "webview_host.hpp"
 #include "window_tracker.hpp"
 
@@ -32,6 +39,7 @@ class AppController {
   bool IsUiReady() const noexcept { return uiReady_; }
   const TargetWindowState& CurrentTargetState() const noexcept { return tracker_.CurrentState(); }
   const HitRegionState& CurrentHitState() const noexcept { return hitTest_.State(); }
+  const OverlayLayout& CurrentLayout() const noexcept { return layoutStore_.Current(); }
   void RefreshTracker() { tracker_.RefreshNow(); }
   void TriggerHotkeyForTest(int id) { OnHotkey(id); }
   void SetCursorProviderForTest(std::function<bool(POINT&)> p) {
@@ -53,15 +61,19 @@ class AppController {
 
   void OnTargetStateChanged(const TargetWindowState& state);
   void SendHostState(const TargetWindowState& state);
+  void SendLayoutState();
   void OnWebMessage(const std::string& utf8Json);
+  void OnAppMessage(UINT msg, WPARAM wParam, LPARAM lParam);
   void OnHotkey(int hotkeyId);
   void OnTimer(UINT_PTR timerId);
+  void TriggerOcrAction(std::string action);
   void SyncHotkeysAndFocus();
   bool IsOverlayForeground() const noexcept;
   void RestoreTargetForegroundIfOwned() noexcept;
   std::wstring ResolveUserDataFolder() const;
 
   AppOptions options_{};
+  LayoutStore layoutStore_;
   DemoWindow demo_;
   OverlayWindow overlay_;
   WebViewHost webview_;
@@ -69,10 +81,13 @@ class AppController {
   HitTestHook hitTest_;
   HotkeyManager hotkeys_;
 
+  std::shared_ptr<std::atomic<bool>> alive_ = std::make_shared<std::atomic<bool>>(true);
+  uint64_t ocrSeq_ = 0;
+
   bool uiReady_ = false;
   bool wasShowingOverlay_ = false;
   bool textInputFocused_ = false;
-  OverlayMode mode_ = OverlayMode::Play;
+  OverlayMode mode_ = OverlayMode::Passive;
   bool drawerOpen_ = false;
 };
 

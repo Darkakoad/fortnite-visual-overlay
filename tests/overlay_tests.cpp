@@ -1,18 +1,23 @@
 #include <Windows.h>
 #include <objbase.h>
 #include <wincodec.h>
+#include <winrt/base.h>
 #include <wrl/client.h>
 
 #include <cassert>
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "../src/app_controller.hpp"
+#include "../src/demo_window.hpp"
 #include "../src/hit_test.hpp"
 #include "../src/hotkey_manager.hpp"
+#include "../src/layout_store.hpp"
 #include "../src/overlay_window.hpp"
+#include "../src/screen_ocr.hpp"
 #include "../src/window_tracker.hpp"
 
 namespace {
@@ -30,23 +35,26 @@ int gFailed = 0;
     }                                                                                \
   } while (0)
 
-void TestHitTestPlayAndShopModes() {
+void TestHitTestPassiveAndModalModes() {
   fn_overlay::HitRegionState state{};
-  state.mode = fn_overlay::OverlayMode::Play;
+  state.mode = fn_overlay::OverlayMode::Passive;
+  state.interceptShopButtons = true;
   state.dpr = 1.0;
   state.viewportWidth = 1920.0;
   state.viewportHeight = 1080.0;
   state.hostClientWidth = 1920;
   state.hostClientHeight = 1080;
-  state.vbucks = {1630.0f, 20.0f, 114.0f, 38.0f, true};
-  state.shopTab = {316.0f, 18.0f, 86.0f, 42.0f, true};
-  state.drawer = {1588.0f, 800.0f, 312.0f, 260.0f, true};
+  state.vbucks = {1647.0f, 39.0f, 119.0f, 35.0f, true};
+  state.purchaseBtn = {105.0f, 664.0f, 355.0f, 67.0f, true};
+  state.giftBtn = {105.0f, 743.0f, 355.0f, 58.0f, true};
+  state.drawer = {1584.0f, 800.0f, 316.0f, 260.0f, true};
   state.drawerOpen = false;
   state.toastVisible = false;
 
   CHECK(fn_overlay::ShouldPassThrough(state, POINT{960, 540}) == true);
-  CHECK(fn_overlay::ShouldPassThrough(state, POINT{1650, 35}) == false);
-  CHECK(fn_overlay::ShouldPassThrough(state, POINT{350, 35}) == false);
+  CHECK(fn_overlay::ShouldPassThrough(state, POINT{1680, 50}) == false);
+  CHECK(fn_overlay::ShouldPassThrough(state, POINT{200, 690}) == false);
+  CHECK(fn_overlay::ShouldPassThrough(state, POINT{200, 770}) == false);
   CHECK(fn_overlay::ShouldPassThrough(state, POINT{1700, 900}) == true);
 
   {
@@ -54,14 +62,25 @@ void TestHitTestPlayAndShopModes() {
     CHECK(center.passThrough == true);
     CHECK(center.wantNoActivate == true);
 
-    const auto vb = fn_overlay::EvaluateHitTest(state, POINT{1650, 35});
+    const auto vb = fn_overlay::EvaluateHitTest(state, POINT{1680, 50});
     CHECK(vb.passThrough == false);
     CHECK(vb.wantNoActivate == true);
 
-    const auto shop = fn_overlay::EvaluateHitTest(state, POINT{350, 35});
-    CHECK(shop.passThrough == false);
-    CHECK(shop.wantNoActivate == false);
+    const auto purchase = fn_overlay::EvaluateHitTest(state, POINT{200, 690});
+    CHECK(purchase.passThrough == false);
+    CHECK(purchase.wantNoActivate == false);
+
+    const auto gift = fn_overlay::EvaluateHitTest(state, POINT{200, 770});
+    CHECK(gift.passThrough == false);
+    CHECK(gift.wantNoActivate == false);
   }
+
+  // Pausing shop button intercept passes purchase/gift clicks through to real Fortnite
+  state.interceptShopButtons = false;
+  CHECK(fn_overlay::ShouldPassThrough(state, POINT{200, 690}) == true);
+  CHECK(fn_overlay::ShouldPassThrough(state, POINT{200, 770}) == true);
+  CHECK(fn_overlay::ShouldPassThrough(state, POINT{1680, 50}) == false);
+  state.interceptShopButtons = true;
 
   state.toast = {700.0f, 86.0f, 400.0f, 64.0f, true};
   state.toastVisible = true;
@@ -78,7 +97,7 @@ void TestHitTestPlayAndShopModes() {
   CHECK(fn_overlay::EvaluateHitTest(state, POINT{1700, 900}).wantNoActivate == false);
   CHECK(fn_overlay::EvaluateHitTest(state, POINT{960, 540}).wantNoActivate == false);
 
-  state.mode = fn_overlay::OverlayMode::Shop;
+  state.mode = fn_overlay::OverlayMode::Modal;
   CHECK(fn_overlay::ShouldPassThrough(state, POINT{960, 540}) == false);
   CHECK(fn_overlay::ShouldPassThrough(state, POINT{50, 50}) == false);
   CHECK(fn_overlay::EvaluateHitTest(state, POINT{960, 540}).wantNoActivate == false);
@@ -234,12 +253,13 @@ void TestHitTestHookLeaveAndPrepareActivation() {
   hook.SetOverlayVisible(true);
   hook.SetHostClientSize(1920, 1080);
   hook.UpdateHitRectsFromJson(
-      R"({"type":"hitRects","dpr":1,"viewportWidth":1920,"viewportHeight":1080,)"
-      R"("vbucks":{"x":1630,"y":20,"width":114,"height":38},)"
-      R"("shopTab":{"x":316,"y":18,"width":86,"height":42},"drawer":null,"toast":null})");
+      R"({"type":"hitRects","dpr":1,"viewportWidth":1920,"viewportHeight":1080,"interceptShopButtons":true,)"
+      R"("vbucks":{"x":1647,"y":39,"width":119,"height":35},)"
+      R"("purchaseBtn":{"x":105,"y":664,"width":355,"height":67},)"
+      R"("giftBtn":{"x":105,"y":743,"width":355,"height":58},"drawer":null,"toast":null})");
 
   // Hover vbucks -> transparent OFF, noactivate ON
-  cursor = POINT{1650, 35};
+  cursor = POINT{1680, 50};
   hook.EvaluateCursorNow();
   CHECK((GetWindowLongPtrW(win.Hwnd(), GWL_EXSTYLE) & WS_EX_TRANSPARENT) == 0);
   CHECK((GetWindowLongPtrW(win.Hwnd(), GWL_EXSTYLE) & WS_EX_NOACTIVATE) != 0);
@@ -249,6 +269,12 @@ void TestHitTestHookLeaveAndPrepareActivation() {
   hook.EvaluateCursorNow();
   CHECK((GetWindowLongPtrW(win.Hwnd(), GWL_EXSTYLE) & WS_EX_TRANSPARENT) != 0);
   CHECK(leaveCount == 1);
+
+  // Hover purchaseBtn -> transparent OFF, noactivate OFF
+  cursor = POINT{200, 690};
+  hook.EvaluateCursorNow();
+  CHECK((GetWindowLongPtrW(win.Hwnd(), GWL_EXSTYLE) & WS_EX_TRANSPARENT) == 0);
+  CHECK((GetWindowLongPtrW(win.Hwnd(), GWL_EXSTYLE) & WS_EX_NOACTIVATE) == 0);
 
   // PrepareForForegroundActivation clears WS_EX_NOACTIVATE
   hook.PrepareForForegroundActivation();
@@ -264,20 +290,88 @@ void TestHitTestFractionalDpiScalingAndJsonParsing() {
   state.hostClientHeight = 1620;
 
   const char* json =
-      R"({"type":"hitRects","dpr":1.5,"viewportWidth":1920,"viewportHeight":1080,)"
-      R"("vbucks":{"x":1630,"y":20,"width":114,"height":38},)"
-      R"("shopTab":{"x":316,"y":18,"width":86,"height":42},)"
+      R"({"type":"hitRects","dpr":1.5,"viewportWidth":1920,"viewportHeight":1080,"interceptShopButtons":true,)"
+      R"("vbucks":{"x":1647,"y":39,"width":119,"height":35},)"
+      R"("purchaseBtn":{"x":105,"y":664,"width":355,"height":67},)"
+      R"("giftBtn":{"x":105,"y":743,"width":355,"height":58},)"
       R"("drawer":null,"toast":null})";
 
   CHECK(fn_overlay::ParseHitRectsJson(json, state) == true);
   CHECK(state.vbucks.valid == true);
-  CHECK(state.shopTab.valid == true);
+  CHECK(state.purchaseBtn.valid == true);
+  CHECK(state.giftBtn.valid == true);
   CHECK(state.drawer.valid == false);
   CHECK(state.toastVisible == false);
 
-  CHECK(fn_overlay::ShouldPassThrough(state, POINT{2500, 50}) == false);
+  CHECK(fn_overlay::ShouldPassThrough(state, POINT{2520, 75}) == false);
+  CHECK(fn_overlay::ShouldPassThrough(state, POINT{300, 1020}) == false);
   CHECK(fn_overlay::ShouldPassThrough(state, POINT{2000, 500}) == true);
   CHECK(fn_overlay::ParseHitRectsJson("not-json", state) == false);
+}
+
+void TestLayoutStoreAndOcrParsing() {
+  fn_overlay::OverlayLayout layout{};
+  CHECK(std::fabs(layout.vbucks.xPct - 85.8) < 0.01);
+  CHECK(std::fabs(layout.vbucks.yPct - 3.6) < 0.01);
+  CHECK(std::fabs(layout.vbucks.wPct - 6.2) < 0.01);
+  CHECK(std::fabs(layout.vbucks.hPct - 3.2) < 0.01);
+
+  layout.vbucks.xPct = 86.25;
+  const std::string serialized = fn_overlay::SerializeLayoutJson(layout, "");
+  fn_overlay::OverlayLayout parsed{};
+  CHECK(fn_overlay::ParseLayoutJson(serialized, parsed) == true);
+  CHECK(std::fabs(parsed.vbucks.xPct - 86.25) < 0.01);
+
+  // Pure OCR line parsing verification
+  const std::vector<fn_overlay::OcrLineCandidate> lines = {
+      {"PLAY SEASON SHOP V-BUCKS", 0.05, 16.0},
+      {"ICON SERIES | OUTFIT", 0.32, 18.0},
+      {"GOJO SATORU", 0.40, 44.0},
+      {"The honored one arrives in the Item Shop.", 0.48, 16.0},
+      {"1,500", 0.56, 30.0},
+      {"PURCHASE", 0.64, 24.0},
+      {"BUY AS A GIFT", 0.71, 20.0},
+      {"23:59:59", 0.22, 16.0},
+  };
+  const fn_overlay::ShopOcrResult parsedOcr = fn_overlay::ParseShopOcrLines(lines);
+  CHECK(parsedOcr.itemName == "GOJO SATORU");
+  CHECK(parsedOcr.price == 1500);
+  CHECK(parsedOcr.itemKind == "OUTFIT");
+
+  // Live Windows.Media.Ocr + DemoWindow capture verification
+  fn_overlay::DemoWindow demo;
+  CHECK(demo.Create(GetModuleHandleW(nullptr), 1280, 720) == true);
+  UpdateWindow(demo.Hwnd());
+
+  RECT cli{};
+  GetClientRect(demo.Hwnd(), &cli);
+  POINT tl{cli.left, cli.top};
+  POINT br{cli.right, cli.bottom};
+  ClientToScreen(demo.Hwnd(), &tl);
+  ClientToScreen(demo.Hwnd(), &br);
+
+  fn_overlay::CapturedFrame frame;
+  CHECK(fn_overlay::CaptureTargetClientBgra(demo.Hwnd(), RECT{tl.x, tl.y, br.x, br.y}, frame) == true);
+  CHECK(frame.width == 1280 && frame.height == 720);
+
+  fn_overlay::ShopOcrResult liveOcr;
+  std::thread ocrWorker([&]() {
+    winrt::init_apartment(winrt::apartment_type::multi_threaded);
+    liveOcr = fn_overlay::RecognizeShopItemFromFrame(frame, layout.purchaseBtn, layout.giftBtn);
+    winrt::uninit_apartment();
+  });
+  ocrWorker.join();
+
+  std::printf("[LiveOCR] used=%s name='%s' price=%d kind='%s'\n",
+              liveOcr.usedOcr ? "true" : "false",
+              liveOcr.itemName.c_str(),
+              liveOcr.price,
+              liveOcr.itemKind.c_str());
+  if (liveOcr.usedOcr) {
+    CHECK(liveOcr.itemName.find("OMEGA") != std::string::npos);
+    CHECK(liveOcr.price == 1500);
+  }
+  demo.Destroy();
 }
 
 void TestWindowFilteringAndForegroundLogic() {
@@ -452,7 +546,9 @@ void TestLiveWin32OverlayAttachmentAndTransparency() {
   // Allow WebView2 async init + React mount + hitRects message to settle (up to 8s on cold start)
   for (int i = 0; i < 80; ++i) {
     PumpMessagesFor(100);
-    if (controller.IsUiReady() && controller.CurrentHitState().vbucks.valid) {
+    if (controller.IsUiReady() && controller.CurrentHitState().vbucks.valid &&
+        controller.CurrentHitState().purchaseBtn.valid &&
+        controller.CurrentHitState().giftBtn.valid) {
       break;
     }
   }
@@ -461,7 +557,8 @@ void TestLiveWin32OverlayAttachmentAndTransparency() {
   CHECK(overlayHwnd != nullptr);
   CHECK(controller.IsUiReady() == true);
   CHECK(controller.CurrentHitState().vbucks.valid == true);
-  CHECK(controller.CurrentHitState().shopTab.valid == true);
+  CHECK(controller.CurrentHitState().purchaseBtn.valid == true);
+  CHECK(controller.CurrentHitState().giftBtn.valid == true);
   CHECK(IsWindowVisible(overlayHwnd) != FALSE);
 
   // Verify required Win32 styles & initialized layered alpha
@@ -567,36 +664,41 @@ void TestLiveWin32OverlayAttachmentAndTransparency() {
           return QueryDomText(controller, L"[data-testid=\"vbucks-amount\"]") == L"\"6,850\"";
         }) == true);
 
-  // Move cursor onto exact reported SHOP tab trigger from React and click to open Shop
-  const RECT shopRect = fn_overlay::ToPhysicalClientRect(
-      controller.CurrentHitState(), controller.CurrentHitState().shopTab, 0);
-  const int shopX = targetTL.x + (shopRect.left + shopRect.right) / 2;
-  const int shopY = targetTL.y + (shopRect.top + shopRect.bottom) / 2;
-  virtualCursor = POINT{shopX, shopY};
+  // Move cursor onto exact reported PURCHASE button hitbox from React and click to trigger PurchaseModal
+  const RECT purRect = fn_overlay::ToPhysicalClientRect(
+      controller.CurrentHitState(), controller.CurrentHitState().purchaseBtn, 0);
+  const int purX = targetTL.x + (purRect.left + purRect.right) / 2;
+  const int purY = targetTL.y + (purRect.top + purRect.bottom) / 2;
+  virtualCursor = POINT{purX, purY};
   PumpMessagesFor(80);
-  const LONG_PTR shopExStyle = GetWindowLongPtrW(overlayHwnd, GWL_EXSTYLE);
-  HWND hitAtShop = WindowFromPoint(POINT{shopX, shopY});
-  std::printf("[LiveWin32] SHOP (%d,%d): WS_EX_TRANSPARENT=%s, WindowFromPoint=%p (overlay=%p)\n",
-              shopX, shopY, (shopExStyle & WS_EX_TRANSPARENT) ? "ON" : "OFF", hitAtShop, overlayHwnd);
-  CHECK((shopExStyle & WS_EX_TRANSPARENT) == 0);
-  CHECK((shopExStyle & WS_EX_NOACTIVATE) == 0);
+  const LONG_PTR purExStyle = GetWindowLongPtrW(overlayHwnd, GWL_EXSTYLE);
+  HWND hitAtPurchase = WindowFromPoint(POINT{purX, purY});
+  std::printf("[LiveWin32] PURCHASE (%d,%d): WS_EX_TRANSPARENT=%s, WindowFromPoint=%p (overlay=%p)\n",
+              purX, purY, (purExStyle & WS_EX_TRANSPARENT) ? "ON" : "OFF", hitAtPurchase, overlayHwnd);
+  CHECK((purExStyle & WS_EX_TRANSPARENT) == 0);
+  CHECK((purExStyle & WS_EX_NOACTIVATE) == 0);
   CHECK(SendMessageW(overlayHwnd, WM_MOUSEACTIVATE, 0, 0) == MA_ACTIVATE);
-  CHECK(hitAtShop == overlayHwnd);
+  CHECK(hitAtPurchase == overlayHwnd);
 
-  const LPARAM lpShop = MAKELPARAM((shopRect.left + shopRect.right) / 2, (shopRect.top + shopRect.bottom) / 2);
-  SendMessageW(overlayHwnd, WM_MOUSEMOVE, 0, lpShop);
-  SendMessageW(overlayHwnd, WM_LBUTTONDOWN, MK_LBUTTON, lpShop);
-  SendMessageW(overlayHwnd, WM_LBUTTONUP, 0, lpShop);
-  CHECK(WaitUntil(2000, [&]() {
-          return controller.CurrentHitState().mode == fn_overlay::OverlayMode::Shop;
-        }) == true);
-  // Return to PLAY via F2 hotkey
-  controller.TriggerHotkeyForTest(fn_overlay::HotkeyManager::kHotkeyToggleShop);
-  CHECK(WaitUntil(2000, [&]() {
-          return controller.CurrentHitState().mode == fn_overlay::OverlayMode::Play;
+  const LPARAM lpPur = MAKELPARAM((purRect.left + purRect.right) / 2, (purRect.top + purRect.bottom) / 2);
+  SendMessageW(overlayHwnd, WM_MOUSEMOVE, 0, lpPur);
+  SendMessageW(overlayHwnd, WM_LBUTTONDOWN, MK_LBUTTON, lpPur);
+  SendMessageW(overlayHwnd, WM_LBUTTONUP, 0, lpPur);
+  CHECK(WaitUntil(4000, [&]() {
+          return controller.CurrentHitState().mode == fn_overlay::OverlayMode::Modal;
         }) == true);
 
-  // Toggle Shift+V drawer in PLAY mode -> drawer rect becomes interactive while center stays click-through
+  // Close modal back to Passive via Escape / back button
+  bool closedModal = false;
+  controller.ExecuteScriptForTest(
+      L"document.querySelector('[data-testid=\"purchase-back-btn\"]')?.click();",
+      [&](HRESULT, std::wstring) { closedModal = true; });
+  WaitUntil(1500, [&]() { return closedModal; });
+  CHECK(WaitUntil(2000, [&]() {
+          return controller.CurrentHitState().mode == fn_overlay::OverlayMode::Passive;
+        }) == true);
+
+  // Toggle Shift+V drawer in Passive mode -> drawer rect becomes interactive while center stays click-through
   controller.TriggerHotkeyForTest(fn_overlay::HotkeyManager::kHotkeyToggleDrawer);
   CHECK(WaitUntil(2000, [&]() {
           return controller.CurrentHitState().drawerOpen && controller.CurrentHitState().drawer.valid;
@@ -617,9 +719,7 @@ void TestLiveWin32OverlayAttachmentAndTransparency() {
   PumpMessagesFor(60);
   CHECK((GetWindowLongPtrW(overlayHwnd, GWL_EXSTYLE) & WS_EX_NOACTIVATE) != 0);
 
-  // Verify PLAY mode transparency via CapturePreview PNG alpha channel:
-  // Center must have alpha == 0 (completely transparent over Fortnite),
-  // while V-Bucks pill must have opaque/translucent pixels (alpha > 100)!
+  // Verify Passive mode transparency & opaque #111625 V-Bucks pill via CapturePreview PNG alpha channel
   bool playPreviewDone = false;
   HRESULT playPreviewHr = E_FAIL;
   std::string playPngBytes;
@@ -643,24 +743,24 @@ void TestLiveWin32OverlayAttachmentAndTransparency() {
     const UINT vbImgY = static_cast<UINT>((vbRect.top + vbRect.bottom) / 2);
     const size_t vbIdx = (static_cast<size_t>(vbImgY) * pw + vbImgX) * 4;
     const BYTE vbAlpha = rgba[vbIdx + 3];
-    std::printf("[LiveWin32] Play PNG (%ux%u) centerAlpha=%u vbucksAlpha=%u\n",
+    std::printf("[LiveWin32] Passive PNG (%ux%u) centerAlpha=%u vbucksAlpha=%u\n",
                 pw, ph, centerAlpha, vbAlpha);
     CHECK(centerAlpha == 0);
-    CHECK(vbAlpha > 100);
+    CHECK(vbAlpha == 255);
   }
 
-  // Toggle Shop via F2 hotkey action and verify full-screen capture (WS_EX_TRANSPARENT OFF everywhere)
+  // Toggle F9 Calibration Mode -> full-screen Modal capture, then back to Passive click-through
   controller.TriggerHotkeyForTest(fn_overlay::HotkeyManager::kHotkeyAdd1000);
-  controller.TriggerHotkeyForTest(fn_overlay::HotkeyManager::kHotkeyToggleShop);
+  controller.TriggerHotkeyForTest(fn_overlay::HotkeyManager::kHotkeyCalibrate);
   virtualCursor = POINT{centerX, centerY};
   CHECK(WaitUntil(2000, [&]() {
-          return controller.CurrentHitState().mode == fn_overlay::OverlayMode::Shop;
+          return controller.CurrentHitState().mode == fn_overlay::OverlayMode::Modal;
         }) == true);
   PumpMessagesFor(60);
   CHECK((GetWindowLongPtrW(overlayHwnd, GWL_EXSTYLE) & WS_EX_TRANSPARENT) == 0);
   CHECK(WindowFromPoint(POINT{centerX, centerY}) == overlayHwnd);
 
-  // CapturePreview PNG check: verifies WebView2 rendered non-empty valid PNG frame
+  // CapturePreview PNG check in F9 calibration mode
   bool previewDone = false;
   HRESULT previewHr = E_FAIL;
   std::string pngBytes;
@@ -677,11 +777,11 @@ void TestLiveWin32OverlayAttachmentAndTransparency() {
   CHECK(pngBytes.size() > 1000);
   CHECK(pngBytes.size() >= 8 && pngBytes[1] == 'P' && pngBytes[2] == 'N' && pngBytes[3] == 'G');
 
-  // Toggle back to PLAY and verify click-through restores at center
-  controller.TriggerHotkeyForTest(fn_overlay::HotkeyManager::kHotkeyToggleShop);
+  // Toggle F9 back off -> restores Passive click-through at center
+  controller.TriggerHotkeyForTest(fn_overlay::HotkeyManager::kHotkeyCalibrate);
   virtualCursor = POINT{centerX, centerY};
   CHECK(WaitUntil(2000, [&]() {
-          return controller.CurrentHitState().mode == fn_overlay::OverlayMode::Play;
+          return controller.CurrentHitState().mode == fn_overlay::OverlayMode::Passive;
         }) == true);
   PumpMessagesFor(60);
   CHECK((GetWindowLongPtrW(overlayHwnd, GWL_EXSTYLE) & WS_EX_TRANSPARENT) != 0);
@@ -719,8 +819,9 @@ int main() {
   SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
   CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
 
-  TestHitTestPlayAndShopModes();
+  TestHitTestPassiveAndModalModes();
   TestHitTestFractionalDpiScalingAndJsonParsing();
+  TestLayoutStoreAndOcrParsing();
   TestWindowFilteringAndForegroundLogic();
   TestOverlayWindowFocusAndMouseActivate();
   TestEnsureTopMostAboveDeepZOrder();

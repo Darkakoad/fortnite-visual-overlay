@@ -60,7 +60,7 @@ void HitTestHook::UpdateHitRectsFromJson(std::string_view json) noexcept {
 void HitTestHook::EvaluateCursorNow() noexcept {
   if (!overlayHwnd_ || !IsWindow(overlayHwnd_)) return;
 
-  if (state_.mode == OverlayMode::Shop) {
+  if (state_.mode == OverlayMode::Modal) {
     ApplyWindowExStyles(HitTestResult{false, false});
     return;
   }
@@ -88,7 +88,7 @@ void HitTestHook::ApplyPoint(POINT screenPt) noexcept {
   if (!overlayHwnd_ || !overlayVisible_) {
     return;
   }
-  if (state_.mode == OverlayMode::Shop) {
+  if (state_.mode == OverlayMode::Modal) {
     ApplyWindowExStyles(HitTestResult{false, false});
     return;
   }
