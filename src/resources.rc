@@ -1,0 +1,4 @@
+#include "resource.h"
+#include <winresrc.h>
+
+IDR_UI_HTML RCDATA "../ui/dist/index.html"

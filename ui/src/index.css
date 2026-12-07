@@ -1,0 +1,211 @@
+@import '@fontsource/barlow-condensed/700.css';
+@import '@fontsource/barlow-condensed/800.css';
+@import '@fontsource/barlow-condensed/900.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --fn-font-display: 'Burbank Big Condensed', 'Barlow Condensed', 'Bahnschrift', 'Impact', sans-serif;
+  --fn-font-ui: 'Barlow Condensed', 'Segoe UI', 'Bahnschrift', sans-serif;
+  --fn-yellow: #f7ff19;
+  --fn-yellow-hover: #ffff5e;
+  --fn-dark-pill: rgba(8, 14, 28, 0.88);
+  --fn-owned-blue: #124899;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-font-smoothing: antialiased;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background: transparent !important;
+  user-select: none;
+  font-family: var(--fn-font-ui);
+  color: #ffffff;
+}
+
+.fn-display {
+  font-family: var(--fn-font-display);
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+/* Custom sleek Fortnite-style scrollbar for Shop grid */
+.fn-scroll::-webkit-scrollbar {
+  width: 7px;
+}
+
+.fn-scroll::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.04);
+  border-radius: 99px;
+}
+
+.fn-scroll::-webkit-scrollbar-thumb {
+  background: rgba(145, 195, 255, 0.35);
+  border-radius: 99px;
+}
+
+.fn-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(247, 255, 25, 0.7);
+}
+
+/* Rarity card gradients */
+.rarity-uncommon {
+  background: radial-gradient(circle at 50% 35%, #73e642 0%, #37a122 52%, #18510e 100%);
+  --rarity-bar: #65e03a;
+  --rarity-glow: rgba(101, 224, 58, 0.5);
+}
+
+.rarity-rare {
+  background: radial-gradient(circle at 50% 35%, #37c7ff 0%, #1478dc 52%, #093575 100%);
+  --rarity-bar: #2fc2ff;
+  --rarity-glow: rgba(47, 194, 255, 0.55);
+}
+
+.rarity-epic {
+  background: radial-gradient(circle at 50% 35%, #c566ff 0%, #7d25d8 54%, #3c0e70 100%);
+  --rarity-bar: #bc5eff;
+  --rarity-glow: rgba(188, 94, 255, 0.55);
+}
+
+.rarity-legendary {
+  background: radial-gradient(circle at 50% 35%, #ffcc4d 0%, #e07c12 52%, #753405 100%);
+  --rarity-bar: #ffb52b;
+  --rarity-glow: rgba(255, 181, 43, 0.6);
+}
+
+.rarity-icon {
+  background: radial-gradient(circle at 50% 35%, #46fff3 0%, #0d949e 54%, #053e4a 100%);
+  --rarity-bar: #28f0e8;
+  --rarity-glow: rgba(40, 240, 232, 0.55);
+}
+
+/* 1:1 Fortnite Shop Card Hover Sheen Sweep */
+.fn-shop-card {
+  position: relative;
+  overflow: hidden;
+  border: 2px solid rgba(255, 255, 255, 0.14);
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.15s ease,
+    box-shadow 0.2s ease;
+}
+
+.fn-shop-card::after {
+  content: '';
+  position: absolute;
+  top: -35%;
+  left: -135%;
+  width: 75%;
+  height: 170%;
+  background: linear-gradient(
+    112deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.12) 42%,
+    rgba(255, 255, 255, 0.45) 50%,
+    rgba(255, 255, 255, 0.1) 58%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  transform: skewX(-18deg);
+  pointer-events: none;
+  z-index: 6;
+}
+
+.fn-shop-card:hover {
+  transform: scale(1.04);
+  border-color: #ffffff;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85), 0 14px 36px rgba(0, 0, 0, 0.65),
+    0 0 24px var(--rarity-glow, rgba(255, 255, 255, 0.35));
+  z-index: 10;
+}
+
+.fn-shop-card:hover::after {
+  animation: cardSheenSweep 0.65s cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+
+@keyframes cardSheenSweep {
+  0% {
+    left: -130%;
+  }
+  100% {
+    left: 165%;
+  }
+}
+
+/* V-Bucks Animations */
+@keyframes vbucksShake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  15% {
+    transform: translateX(-7px) rotate(-1deg);
+  }
+  32% {
+    transform: translateX(7px) rotate(1deg);
+  }
+  48% {
+    transform: translateX(-6px);
+  }
+  65% {
+    transform: translateX(5px);
+  }
+  82% {
+    transform: translateX(-3px);
+  }
+}
+
+.animate-vbucks-shake {
+  animation: vbucksShake 0.45s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
+
+@keyframes vbucksGoldPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(255, 214, 68, 0), inset 0 0 0 rgba(255, 224, 92, 0);
+  }
+  35% {
+    box-shadow: 0 0 24px 6px rgba(255, 214, 68, 0.72), inset 0 0 14px rgba(255, 232, 118, 0.5);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(255, 214, 68, 0), inset 0 0 0 rgba(255, 224, 92, 0);
+  }
+}
+
+.animate-vbucks-gold {
+  animation: vbucksGoldPulse 0.8s ease-out;
+}
+
+@keyframes spinSunbeams {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-sunbeams {
+  animation: spinSunbeams 22s linear infinite;
+}
+
+/* Subtle Fortnite Skew Button */
+.fn-skew-btn {
+  transform: skewX(-5deg);
+}
+
+.fn-skew-btn > *:not(.fn-skew-fill) {
+  transform: skewX(5deg);
+}
+
+.fn-skew-btn-press:active:not(:disabled) {
+  transform: skewX(-5deg) scale(0.985);
+}

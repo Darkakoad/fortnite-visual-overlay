@@ -1,0 +1,79 @@
+#pragma once
+
+#include <Windows.h>
+#include "demo_window.hpp"
+#include "hit_test_hook.hpp"
+#include "hotkey_manager.hpp"
+#include "overlay_window.hpp"
+#include "webview_host.hpp"
+#include "window_tracker.hpp"
+
+namespace fn_overlay {
+
+struct AppOptions {
+  TargetSpec targetSpec{};
+  bool demoMode = false;
+  bool enableTray = true;
+};
+
+class AppController {
+ public:
+  AppController() = default;
+  ~AppController();
+
+  AppController(const AppController&) = delete;
+  AppController& operator=(const AppController&) = delete;
+
+  bool Initialize(HINSTANCE hInstance, const AppOptions& options);
+  void Shutdown();
+
+  HWND OverlayHwnd() const noexcept { return overlay_.Hwnd(); }
+  HWND DemoHwnd() const noexcept { return demo_.Hwnd(); }
+  bool IsUiReady() const noexcept { return uiReady_; }
+  const TargetWindowState& CurrentTargetState() const noexcept { return tracker_.CurrentState(); }
+  const HitRegionState& CurrentHitState() const noexcept { return hitTest_.State(); }
+  void RefreshTracker() { tracker_.RefreshNow(); }
+  void TriggerHotkeyForTest(int id) { OnHotkey(id); }
+  void SetCursorProviderForTest(std::function<bool(POINT&)> p) {
+    hitTest_.SetCursorProvider(std::move(p));
+    hitTest_.EvaluateCursorNow();
+  }
+  bool CapturePreviewPng(std::function<void(HRESULT, std::string)> cb) {
+    return webview_.CapturePreviewPng(std::move(cb));
+  }
+  bool ExecuteScriptForTest(
+      std::wstring_view script,
+      std::function<void(HRESULT, std::wstring)> cb = nullptr) {
+    return webview_.ExecuteScript(script, std::move(cb));
+  }
+
+ private:
+  static constexpr UINT_PTR kSyncTimerId = 1;
+  static constexpr UINT_PTR kHitPollTimerId = 2;
+
+  void OnTargetStateChanged(const TargetWindowState& state);
+  void SendHostState(const TargetWindowState& state);
+  void OnWebMessage(const std::string& utf8Json);
+  void OnHotkey(int hotkeyId);
+  void OnTimer(UINT_PTR timerId);
+  void SyncHotkeysAndFocus();
+  bool IsOverlayForeground() const noexcept;
+  void RestoreTargetForegroundIfOwned() noexcept;
+  std::wstring ResolveUserDataFolder() const;
+
+  AppOptions options_{};
+  DemoWindow demo_;
+  OverlayWindow overlay_;
+  WebViewHost webview_;
+  WindowTracker tracker_;
+  HitTestHook hitTest_;
+  HotkeyManager hotkeys_;
+
+  bool uiReady_ = false;
+  bool wasShowingOverlay_ = false;
+  bool textInputFocused_ = false;
+  OverlayMode mode_ = OverlayMode::Play;
+  bool drawerOpen_ = false;
+};
+
+}  // namespace fn_overlay

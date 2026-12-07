@@ -1,0 +1,27 @@
+# Local agent rules & private workspace config
+gemini.md
+GEMINI.md
+.gemini/
+
+# Build outputs & CMake artifacts
+build/
+out/
+*.exe
+*.obj
+*.res
+*.pdb
+*.ilk
+
+# Node & bundled single-file UI output (rebuilt by build.ps1)
+ui/node_modules/
+ui/dist/
+
+# Downloaded WebView2 NuGet SDK (restored automatically by build.ps1)
+third_party/webview2/
+
+# IDE / editor state
+.vs/
+.vscode/
+*.user
+*.suo
+*.log
