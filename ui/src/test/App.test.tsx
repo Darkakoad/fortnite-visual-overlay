@@ -58,7 +58,7 @@ describe('Fortnite Infinite Visual Overlay UI', () => {
       lineHeight: '1',
     });
     expect(amount.style.fontFamily).toContain('--hud-font');
-    expect(amount.style.transform).toBe('translateY(0px)');
+    expect(amount.style.transform).toBe('translate(0px, 0px)');
     expect(amount).toHaveTextContent('1,250');
 
     expect(screen.getByTestId('real-purchase-hitbox')).toBeInTheDocument();
@@ -255,14 +255,22 @@ describe('Fortnite Infinite Visual Overlay UI', () => {
     fireEvent.change(screen.getByTestId('slider-font-size'), { target: { value: '25' } });
     fireEvent.change(screen.getByTestId('slider-icon-gap'), { target: { value: '10' } });
     fireEvent.change(screen.getByTestId('slider-cover-width'), { target: { value: '135' } });
+    fireEvent.change(screen.getByTestId('slider-x-position'), { target: { value: '1200' } });
+    fireEvent.click(screen.getByTestId('btn-x-left'));
+    fireEvent.click(screen.getByTestId('btn-x-right'));
+    expect(screen.getByTestId('vbucks-badge').style.left).not.toBe('55.8%');
+    expect(screen.getByTestId('vbucks-badge').style.top).toBe('4.9%');
+
     fireEvent.change(screen.getByTestId('slider-y-position'), { target: { value: '72' } });
     fireEvent.click(screen.getByTestId('btn-y-down'));
     fireEvent.click(screen.getByTestId('btn-y-up'));
-    expect(screen.getByTestId('vbucks-badge').style.left).toBe('55.8%');
     expect(screen.getByTestId('vbucks-badge').style.top).not.toBe('4.9%');
 
+    fireEvent.change(screen.getByTestId('slider-text-x-offset'), { target: { value: '3.5' } });
     fireEvent.change(screen.getByTestId('slider-text-y-offset'), { target: { value: '-2.5' } });
-    expect(screen.getByTestId('vbucks-amount').style.transform).toBe('translateY(-2.5px)');
+    fireEvent.click(screen.getByTestId('btn-text-x-right'));
+    fireEvent.click(screen.getByTestId('btn-text-x-left'));
+    expect(screen.getByTestId('vbucks-amount').style.transform).toBe('translate(3.5px, -2.5px)');
     expect(screen.getByTestId('vbucks-icon-box').style.transform).toBe('');
 
     expect(screen.getByTestId('vbucks-icon-box').style.width).not.toBe('1.81vh');
@@ -280,7 +288,7 @@ describe('Fortnite Infinite Visual Overlay UI', () => {
     expect(screen.getByTestId('vbucks-icon-box').style.width).toBe('1.81vh');
     expect(screen.getByTestId('vbucks-amount').style.fontSize).toBe('1.53vh');
     expect(screen.getByTestId('vbucks-text-region').style.width).toBe('10.65vh');
-    expect(screen.getByTestId('vbucks-amount').style.transform).toBe('translateY(0px)');
+    expect(screen.getByTestId('vbucks-amount').style.transform).toBe('translate(0px, 0px)');
 
     expect(screen.getByTestId('calibration-load-font-btn')).toHaveTextContent('LOAD FONT (.OTF/.TTF)');
     expect(screen.getByTestId('calibration-font-status')).toHaveTextContent('FONT: NOT FOUND');

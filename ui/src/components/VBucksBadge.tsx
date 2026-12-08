@@ -9,7 +9,9 @@ interface VBucksBadgeProps {
   typography: VbucksTypography;
   bgPatch: BgPatchMessage | null;
   screenMode?: ScreenMode;
+  shopXPct?: number;
   shopYPct?: number;
+  shopTextXOffsetPx?: number;
   badgeRef: React.RefObject<HTMLDivElement>;
   textRegionRef: React.RefObject<HTMLDivElement>;
   onStealthAdd2800: () => void;
@@ -38,7 +40,9 @@ export const VBucksBadge: React.FC<VBucksBadgeProps> = ({
   typography,
   bgPatch,
   screenMode = 'lobby',
+  shopXPct = 91.8,
   shopYPct = 4.25,
+  shopTextXOffsetPx = 0,
   badgeRef,
   textRegionRef,
   onStealthAdd2800,
@@ -200,6 +204,11 @@ export const VBucksBadge: React.FC<VBucksBadgeProps> = ({
   };
 
   const isShopScreen = screenMode === 'shop';
+  const activeTextXOffset = isShopScreen
+    ? shopTextXOffsetPx
+    : (typography.textXOffsetPx ?? 0);
+  const activeTextYOffset = typography.textYOffsetPx ?? 0;
+  const shopRightPct = Number((100 - shopXPct).toFixed(4));
 
   return (
     <div
@@ -210,7 +219,7 @@ export const VBucksBadge: React.FC<VBucksBadgeProps> = ({
         position: 'fixed',
         ...(isShopScreen
           ? {
-              right: '8.2%',
+              right: `${shopRightPct}%`,
               top: `${shopYPct}%`,
             }
           : {
@@ -315,7 +324,7 @@ export const VBucksBadge: React.FC<VBucksBadgeProps> = ({
             fontWeight: 900,
             letterSpacing: '0.02em',
             lineHeight: 1,
-            transform: `translateY(${typography.textYOffsetPx ?? 0}px)`,
+            transform: `translate(${activeTextXOffset}px, ${activeTextYOffset}px)`,
             fontVariantNumeric: 'tabular-nums',
             color: isShaking ? '#ff6b7a' : isRolling ? '#ffe77a' : '#ffffff',
             textShadow: isShaking

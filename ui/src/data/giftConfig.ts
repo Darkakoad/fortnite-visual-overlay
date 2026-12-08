@@ -15,9 +15,12 @@ export const DEFAULT_OVERLAY_LAYOUT: OverlayLayout = {
     fontSizePx: 16.5,
     iconGapPx: 6.0,
     coverWidthPx: 115.0,
+    textXOffsetPx: 0.0,
     textYOffsetPx: 0.0,
   },
+  shopVbucksXPct: 91.8,
   shopVbucksYPct: 4.25,
+  shopTextXOffsetPx: 0.0,
 };
 
 export const GIFT_THEMES: GiftTheme[] = [

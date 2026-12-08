@@ -101,6 +101,10 @@ bool ParseTypographyObject(
     next.coverWidthPx = val;
     any = true;
   }
+  if (FindJsonKeyValuePos(obj, "textXOffsetPx", p) && ParseDoubleAt(obj, p, val)) {
+    next.textXOffsetPx = val;
+    any = true;
+  }
   if (FindJsonKeyValuePos(obj, "textYOffsetPx", p) && ParseDoubleAt(obj, p, val)) {
     next.textYOffsetPx = val;
     any = true;
@@ -208,6 +212,7 @@ VbucksTypography ClampTypography(VbucksTypography typo) noexcept {
   typo.fontSizePx = std::clamp(typo.fontSizePx, 12.0, 30.0);
   typo.iconGapPx = std::clamp(typo.iconGapPx, 2.0, 14.0);
   typo.coverWidthPx = std::clamp(typo.coverWidthPx, 80.0, 150.0);
+  typo.textXOffsetPx = std::clamp(typo.textXOffsetPx, -20.0, 20.0);
   typo.textYOffsetPx = std::clamp(typo.textYOffsetPx, -8.0, 8.0);
   return typo;
 }
@@ -225,28 +230,30 @@ std::string SerializeLayoutJson(
         "  \"vbucks\": {\"xPct\": %.4f, \"yPct\": %.4f, \"wPct\": %.4f, \"hPct\": %.4f},\n"
         "  \"purchaseBtn\": {\"xPct\": %.4f, \"yPct\": %.4f, \"wPct\": %.4f, \"hPct\": %.4f},\n"
         "  \"giftBtn\": {\"xPct\": %.4f, \"yPct\": %.4f, \"wPct\": %.4f, \"hPct\": %.4f},\n"
-        "  \"typography\": {\"iconDiameterPx\": %.2f, \"fontSizePx\": %.2f, \"iconGapPx\": %.2f, \"coverWidthPx\": %.2f, \"textYOffsetPx\": %.2f},\n"
+        "  \"typography\": {\"iconDiameterPx\": %.2f, \"fontSizePx\": %.2f, \"iconGapPx\": %.2f, \"coverWidthPx\": %.2f, \"textXOffsetPx\": %.2f, \"textYOffsetPx\": %.2f},\n"
+        "  \"shopVbucksXPct\": %.4f,\n"
         "  \"shopVbucksYPct\": %.4f,\n"
+        "  \"shopTextXOffsetPx\": %.2f,\n"
         "  \"customFontPath\": \"%s\"\n"
         "}\n",
         layout.vbucks.xPct, layout.vbucks.yPct, layout.vbucks.wPct, layout.vbucks.hPct,
         layout.purchaseBtn.xPct, layout.purchaseBtn.yPct, layout.purchaseBtn.wPct, layout.purchaseBtn.hPct,
         layout.giftBtn.xPct, layout.giftBtn.yPct, layout.giftBtn.wPct, layout.giftBtn.hPct,
-        layout.typography.iconDiameterPx, layout.typography.fontSizePx, layout.typography.iconGapPx, layout.typography.coverWidthPx, layout.typography.textYOffsetPx,
-        layout.shopVbucksYPct,
+        layout.typography.iconDiameterPx, layout.typography.fontSizePx, layout.typography.iconGapPx, layout.typography.coverWidthPx, layout.typography.textXOffsetPx, layout.typography.textYOffsetPx,
+        layout.shopVbucksXPct, layout.shopVbucksYPct, layout.shopTextXOffsetPx,
         escapedFont.c_str());
   } else {
     std::snprintf(
         buf,
         sizeof(buf),
-        R"({"type":"%.*s","layout":{"vbucks":{"xPct":%.4f,"yPct":%.4f,"wPct":%.4f,"hPct":%.4f},"purchaseBtn":{"xPct":%.4f,"yPct":%.4f,"wPct":%.4f,"hPct":%.4f},"giftBtn":{"xPct":%.4f,"yPct":%.4f,"wPct":%.4f,"hPct":%.4f},"typography":{"iconDiameterPx":%.2f,"fontSizePx":%.2f,"iconGapPx":%.2f,"coverWidthPx":%.2f,"textYOffsetPx":%.2f},"shopVbucksYPct":%.4f,"customFontPath":"%s"}})",
+        R"({"type":"%.*s","layout":{"vbucks":{"xPct":%.4f,"yPct":%.4f,"wPct":%.4f,"hPct":%.4f},"purchaseBtn":{"xPct":%.4f,"yPct":%.4f,"wPct":%.4f,"hPct":%.4f},"giftBtn":{"xPct":%.4f,"yPct":%.4f,"wPct":%.4f,"hPct":%.4f},"typography":{"iconDiameterPx":%.2f,"fontSizePx":%.2f,"iconGapPx":%.2f,"coverWidthPx":%.2f,"textXOffsetPx":%.2f,"textYOffsetPx":%.2f},"shopVbucksXPct":%.4f,"shopVbucksYPct":%.4f,"shopTextXOffsetPx":%.2f,"customFontPath":"%s"}})",
         static_cast<int>(messageType.size()),
         messageType.data(),
         layout.vbucks.xPct, layout.vbucks.yPct, layout.vbucks.wPct, layout.vbucks.hPct,
         layout.purchaseBtn.xPct, layout.purchaseBtn.yPct, layout.purchaseBtn.wPct, layout.purchaseBtn.hPct,
         layout.giftBtn.xPct, layout.giftBtn.yPct, layout.giftBtn.wPct, layout.giftBtn.hPct,
-        layout.typography.iconDiameterPx, layout.typography.fontSizePx, layout.typography.iconGapPx, layout.typography.coverWidthPx, layout.typography.textYOffsetPx,
-        layout.shopVbucksYPct,
+        layout.typography.iconDiameterPx, layout.typography.fontSizePx, layout.typography.iconGapPx, layout.typography.coverWidthPx, layout.typography.textXOffsetPx, layout.typography.textYOffsetPx,
+        layout.shopVbucksXPct, layout.shopVbucksYPct, layout.shopTextXOffsetPx,
         escapedFont.c_str());
   }
   return std::string(buf);
@@ -259,10 +266,22 @@ bool ParseLayoutJson(std::string_view json, OverlayLayout& inOutLayout) noexcept
   if (ParseNormRectObject(json, "purchaseBtn", next.purchaseBtn)) anyParsed = true;
   if (ParseNormRectObject(json, "giftBtn", next.giftBtn)) anyParsed = true;
   if (ParseTypographyObject(json, "typography", next.typography)) anyParsed = true;
+  size_t shopXp = 0;
+  double shopXVal = 0.0;
+  if (FindJsonKeyValuePos(json, "shopVbucksXPct", shopXp) && ParseDoubleAt(json, shopXp, shopXVal)) {
+    next.shopVbucksXPct = std::clamp(shopXVal, 0.0, 100.0);
+    anyParsed = true;
+  }
   size_t shopYp = 0;
   double shopYVal = 0.0;
   if (FindJsonKeyValuePos(json, "shopVbucksYPct", shopYp) && ParseDoubleAt(json, shopYp, shopYVal)) {
     next.shopVbucksYPct = std::clamp(shopYVal, 0.0, 25.0);
+    anyParsed = true;
+  }
+  size_t shopTx = 0;
+  double shopTxVal = 0.0;
+  if (FindJsonKeyValuePos(json, "shopTextXOffsetPx", shopTx) && ParseDoubleAt(json, shopTx, shopTxVal)) {
+    next.shopTextXOffsetPx = std::clamp(shopTxVal, -20.0, 20.0);
     anyParsed = true;
   }
   if (ParseJsonStringFieldUnescaped(json, "customFontPath", next.customFontPath)) anyParsed = true;

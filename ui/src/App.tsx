@@ -493,7 +493,9 @@ export const App: React.FC = () => {
           typography={layout.typography}
           bgPatch={bgPatch}
           screenMode={screenMode}
+          shopXPct={layout.shopVbucksXPct ?? 91.8}
           shopYPct={layout.shopVbucksYPct ?? 4.25}
+          shopTextXOffsetPx={layout.shopTextXOffsetPx ?? 0}
           badgeRef={vbucksBadgeRef}
           textRegionRef={vbucksTextRef}
           onStealthAdd2800={() => {

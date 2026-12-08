@@ -28,6 +28,7 @@ export interface VbucksTypography {
   fontSizePx: number;
   iconGapPx: number;
   coverWidthPx: number;
+  textXOffsetPx: number;
   textYOffsetPx: number;
 }
 
@@ -36,7 +37,9 @@ export interface OverlayLayout {
   purchaseBtn: NormalizedRect;
   giftBtn: NormalizedRect;
   typography: VbucksTypography;
+  shopVbucksXPct?: number;
   shopVbucksYPct?: number;
+  shopTextXOffsetPx?: number;
 }
 
 export interface ActiveCosmeticItem {

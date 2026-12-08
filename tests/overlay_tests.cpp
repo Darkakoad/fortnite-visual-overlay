@@ -383,16 +383,22 @@ void TestLayoutStoreAndOcrParsing() {
   CHECK(std::fabs(layout.typography.fontSizePx - 16.5) < 0.01);
   CHECK(std::fabs(layout.typography.iconGapPx - 6.0) < 0.01);
   CHECK(std::fabs(layout.typography.coverWidthPx - 115.0) < 0.01);
+  CHECK(std::fabs(layout.typography.textXOffsetPx - 0.0) < 0.01);
   CHECK(std::fabs(layout.typography.textYOffsetPx - 0.0) < 0.01);
+  CHECK(std::fabs(layout.shopVbucksXPct - 91.8) < 0.01);
   CHECK(std::fabs(layout.shopVbucksYPct - 4.25) < 0.01);
+  CHECK(std::fabs(layout.shopTextXOffsetPx - 0.0) < 0.01);
 
   layout.vbucks.xPct = 86.25;
   layout.typography.iconDiameterPx = 28.0;
   layout.typography.fontSizePx = 21.5;
   layout.typography.iconGapPx = 9.0;
   layout.typography.coverWidthPx = 132.0;
+  layout.typography.textXOffsetPx = 4.5;
   layout.typography.textYOffsetPx = -3.5;
+  layout.shopVbucksXPct = 89.5;
   layout.shopVbucksYPct = 6.125;
+  layout.shopTextXOffsetPx = -6.0;
   layout.customFontPath = "C:\\Fonts\\BurbankSmall-Black.otf";
   const std::string serialized = fn_overlay::SerializeLayoutJson(layout, "");
   fn_overlay::OverlayLayout parsed{};
@@ -402,8 +408,11 @@ void TestLayoutStoreAndOcrParsing() {
   CHECK(std::fabs(parsed.typography.fontSizePx - 21.5) < 0.01);
   CHECK(std::fabs(parsed.typography.iconGapPx - 9.0) < 0.01);
   CHECK(std::fabs(parsed.typography.coverWidthPx - 132.0) < 0.01);
+  CHECK(std::fabs(parsed.typography.textXOffsetPx - 4.5) < 0.01);
   CHECK(std::fabs(parsed.typography.textYOffsetPx - (-3.5)) < 0.01);
+  CHECK(std::fabs(parsed.shopVbucksXPct - 89.5) < 0.01);
   CHECK(std::fabs(parsed.shopVbucksYPct - 6.125) < 0.01);
+  CHECK(std::fabs(parsed.shopTextXOffsetPx - (-6.0)) < 0.01);
   CHECK(parsed.customFontPath == "C:\\Fonts\\BurbankSmall-Black.otf");
 
   // Pure OCR line parsing verification

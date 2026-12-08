@@ -308,9 +308,34 @@ export const CalibrationOverlay: React.FC<CalibrationOverlayProps> = ({
     });
   };
 
+  const activeXPct =
+    screenMode === 'shop' ? (layout.shopVbucksXPct ?? 91.8) : layout.vbucks.xPct;
+  const activeX1920Px = (activeXPct / 100) * 1920;
+
   const activeYPct =
     screenMode === 'shop' ? (layout.shopVbucksYPct ?? 4.25) : layout.vbucks.yPct;
   const activeY1080Px = (activeYPct / 100) * 1080;
+
+  const activeTextXOffset =
+    screenMode === 'shop'
+      ? (layout.shopTextXOffsetPx ?? 0)
+      : (layout.typography.textXOffsetPx ?? 0);
+
+  const setActiveX1920Px = (nextPx: number) => {
+    const clampedPx = Math.max(0, Math.min(1920, Number(nextPx.toFixed(1))));
+    const nextXPct = Number(((clampedPx / 1920) * 100).toFixed(4));
+    if (screenMode === 'shop') {
+      onUpdateLayout({
+        ...layout,
+        shopVbucksXPct: nextXPct,
+      });
+    } else {
+      onUpdateLayout({
+        ...layout,
+        vbucks: { ...layout.vbucks, xPct: nextXPct },
+      });
+    }
+  };
 
   const setActiveY1080Px = (nextPx: number) => {
     const clampedPx = Math.max(0, Math.min(160, Number(nextPx.toFixed(1))));
@@ -325,6 +350,18 @@ export const CalibrationOverlay: React.FC<CalibrationOverlayProps> = ({
         ...layout,
         vbucks: { ...layout.vbucks, yPct: nextYPct },
       });
+    }
+  };
+
+  const setActiveTextXOffset = (nextOffset: number) => {
+    const clamped = Math.max(-20, Math.min(20, Number(nextOffset.toFixed(1))));
+    if (screenMode === 'shop') {
+      onUpdateLayout({
+        ...layout,
+        shopTextXOffsetPx: clamped,
+      });
+    } else {
+      updateTypo({ textXOffsetPx: clamped });
     }
   };
 
@@ -495,7 +532,7 @@ export const CalibrationOverlay: React.FC<CalibrationOverlayProps> = ({
           </label>
         </div>
 
-        {/* Dedicated Y-Axis Position (per Lobby/Shop mode) & Digit Baseline Y-Offset */}
+        {/* Dedicated X & Y Position (per Lobby/Shop mode) + Digit X & Y Baseline Offsets */}
         <div className="flex flex-wrap items-center gap-4 pt-1.5 border-t border-white/10 text-[11px] text-slate-200">
           <span
             data-testid="calibration-screen-mode"
@@ -503,6 +540,37 @@ export const CalibrationOverlay: React.FC<CalibrationOverlayProps> = ({
           >
             MODE: {screenMode === 'shop' ? 'SHOP' : 'LOBBY'}
           </span>
+          <div className="flex items-center gap-2">
+            <span className="text-sky-200 font-semibold whitespace-nowrap">
+              X Position ({activeX1920Px.toFixed(1)}px)
+            </span>
+            <input
+              type="range"
+              data-testid="slider-x-position"
+              min={0}
+              max={1920}
+              step={0.5}
+              value={Number(activeX1920Px.toFixed(1))}
+              onChange={(e) => setActiveX1920Px(Number(e.target.value))}
+              className="w-28 accent-[#f7ff19] cursor-pointer"
+            />
+            <button
+              type="button"
+              data-testid="btn-x-left"
+              onClick={() => setActiveX1920Px(activeX1920Px - 1)}
+              className="px-1.5 py-0.5 rounded bg-white/10 hover:bg-white/20 border border-white/15 font-mono text-[10px] font-bold cursor-pointer"
+            >
+              ◀ -1px
+            </button>
+            <button
+              type="button"
+              data-testid="btn-x-right"
+              onClick={() => setActiveX1920Px(activeX1920Px + 1)}
+              className="px-1.5 py-0.5 rounded bg-white/10 hover:bg-white/20 border border-white/15 font-mono text-[10px] font-bold cursor-pointer"
+            >
+              ▶ +1px
+            </button>
+          </div>
           <div className="flex items-center gap-2">
             <span className="text-sky-200 font-semibold whitespace-nowrap">
               Y Position ({activeY1080Px.toFixed(1)}px)
@@ -532,6 +600,37 @@ export const CalibrationOverlay: React.FC<CalibrationOverlayProps> = ({
               className="px-1.5 py-0.5 rounded bg-white/10 hover:bg-white/20 border border-white/15 font-mono text-[10px] font-bold cursor-pointer"
             >
               ▼ +1px
+            </button>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-sky-200 font-semibold whitespace-nowrap">
+              Text X-Offset ({activeTextXOffset.toFixed(1)}px)
+            </span>
+            <input
+              type="range"
+              data-testid="slider-text-x-offset"
+              min={-20}
+              max={20}
+              step={0.5}
+              value={activeTextXOffset}
+              onChange={(e) => setActiveTextXOffset(Number(e.target.value))}
+              className="w-24 accent-[#f7ff19] cursor-pointer"
+            />
+            <button
+              type="button"
+              data-testid="btn-text-x-left"
+              onClick={() => setActiveTextXOffset(activeTextXOffset - 0.5)}
+              className="px-1.5 py-0.5 rounded bg-white/10 hover:bg-white/20 border border-white/15 font-mono text-[10px] font-bold cursor-pointer"
+            >
+              ◀ -0.5px
+            </button>
+            <button
+              type="button"
+              data-testid="btn-text-x-right"
+              onClick={() => setActiveTextXOffset(activeTextXOffset + 0.5)}
+              className="px-1.5 py-0.5 rounded bg-white/10 hover:bg-white/20 border border-white/15 font-mono text-[10px] font-bold cursor-pointer"
+            >
+              ▶ +0.5px
             </button>
           </div>
           <label className="flex items-center gap-2">
