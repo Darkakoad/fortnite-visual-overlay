@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { BgPatchMessage, NormalizedRect, VbucksTypography } from '../types/shop';
+import { BgPatchMessage, NormalizedRect, ScreenMode, VbucksTypography } from '../types/shop';
 import { VBucksIcon } from './VBucksIcon';
 
 interface VBucksBadgeProps {
@@ -8,6 +8,7 @@ interface VBucksBadgeProps {
   rect: NormalizedRect;
   typography: VbucksTypography;
   bgPatch: BgPatchMessage | null;
+  screenMode?: ScreenMode;
   badgeRef: React.RefObject<HTMLDivElement>;
   textRegionRef: React.RefObject<HTMLDivElement>;
   onStealthAdd2800: () => void;
@@ -35,6 +36,7 @@ export const VBucksBadge: React.FC<VBucksBadgeProps> = ({
   rect,
   typography,
   bgPatch,
+  screenMode = 'lobby',
   badgeRef,
   textRegionRef,
   onStealthAdd2800,
@@ -195,15 +197,25 @@ export const VBucksBadge: React.FC<VBucksBadgeProps> = ({
     onStealthAdd2800();
   };
 
+  const isShopScreen = screenMode === 'shop';
+
   return (
     <div
       ref={badgeRef}
       data-testid="vbucks-badge"
+      data-screen-mode={screenMode}
       style={{
         position: 'fixed',
-        left: `${rect.xPct}%`,
-        top: `${rect.yPct}%`,
-        minWidth: `${rect.wPct}%`,
+        ...(isShopScreen
+          ? {
+              right: '8.2%',
+              top: '4.25%',
+            }
+          : {
+              left: `${rect.xPct}%`,
+              top: `${rect.yPct}%`,
+              minWidth: `${rect.wPct}%`,
+            }),
         height: `${rect.hPct}%`,
         zIndex: 90,
         background: 'transparent',
@@ -211,7 +223,7 @@ export const VBucksBadge: React.FC<VBucksBadgeProps> = ({
       className="select-none"
     >
       <div
-        className={`relative w-full h-full flex items-center ${
+        className={`relative h-full flex items-center ${isShopScreen ? 'justify-end' : 'w-full'} ${
           isPulsing ? 'animate-vbucks-gold' : ''
         } ${isShaking ? 'animate-vbucks-shake' : ''}`}
         style={{
@@ -221,17 +233,25 @@ export const VBucksBadge: React.FC<VBucksBadgeProps> = ({
           boxShadow: 'none',
         }}
       >
-        {/* Sharp Column-by-Column Cover Strip Over Full "V-BUCKS" (Starts at x + 22px, 115x24px at 1080p) */}
+        {/* Sharp Column-by-Column Cover Strip Over Full "V-BUCKS" or Shop "[V] 0" */}
         <div
           ref={textRegionRef}
           data-testid="vbucks-text-region"
           aria-hidden="true"
           style={{
             position: 'absolute',
-            left: '2.04vh',
+            ...(isShopScreen
+              ? {
+                  right: 0,
+                  width: '100%',
+                  minWidth: '7.2vh',
+                }
+              : {
+                  left: '2.04vh',
+                  width: coverWidthVh,
+                }),
             top: '50%',
             transform: 'translateY(-50%)',
-            width: coverWidthVh,
             height: '2.22vh',
             pointerEvents: 'none',
             zIndex: 1,
@@ -283,14 +303,14 @@ export const VBucksBadge: React.FC<VBucksBadgeProps> = ({
           />
         </div>
 
-        {/* Razor-Sharp Geometric Sans-Serif Digits */}
+        {/* Burbank Small Black Digits */}
         <span
           data-testid="vbucks-amount"
           className="relative z-10 inline-block whitespace-nowrap"
           style={{
-            fontFamily: "'Montserrat', 'Plus Jakarta Sans', 'Inter', sans-serif",
+            fontFamily: "'Burbank Small Black', 'Montserrat', 'Plus Jakarta Sans', 'Inter', sans-serif",
             fontSize: fontVh,
-            fontWeight: 800,
+            fontWeight: 900,
             letterSpacing: '0.02em',
             lineHeight: 1,
             fontVariantNumeric: 'tabular-nums',

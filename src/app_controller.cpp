@@ -2,6 +2,7 @@
 
 #include <ShlObj.h>
 #include <winrt/base.h>
+#include <cmath>
 #include <cstdio>
 #include <memory>
 #include <thread>
@@ -13,6 +14,21 @@ struct OcrCompletionPayload {
   uint64_t seq = 0;
   std::string action;
   ShopOcrResult result;
+};
+
+struct ScreenDetectPayload {
+  uint64_t seq = 0;
+  ScreenStateAnalysis analysis;
+  bool updatedOcr = false;
+  uint64_t itemHash = 0;
+  ShopOcrResult ocrResult;
+};
+
+struct AtomicFlagReset {
+  std::shared_ptr<std::atomic<bool>> flag;
+  ~AtomicFlagReset() {
+    if (flag) flag->store(false);
+  }
 };
 
 std::string JsonEscape(std::string_view input) {
@@ -134,15 +150,17 @@ bool AppController::Initialize(HINSTANCE hInstance, const AppOptions& options) {
     OnTargetStateChanged(st);
   });
 
-  // Safety fallback polling timers: 100ms window sync, 25ms hit-test cursor check, 16ms (~60 FPS) live V-Bucks patch
+  // Safety fallback polling timers: 100ms window sync, 25ms hit-test cursor check, 16ms (~60 FPS) live V-Bucks patch, 150ms Lobby vs Shop detector
   SetTimer(overlay_.Hwnd(), kSyncTimerId, 100, nullptr);
   SetTimer(overlay_.Hwnd(), kHitPollTimerId, 25, nullptr);
   SetTimer(overlay_.Hwnd(), kBgPatchTimerId, 16, nullptr);
+  SetTimer(overlay_.Hwnd(), kDetectTimerId, 150, nullptr);
 
   return true;
 }
 
 void AppController::Shutdown() {
+  ++detectSeq_;
   if (alive_) {
     alive_->store(false);
   }
@@ -150,6 +168,7 @@ void AppController::Shutdown() {
     KillTimer(overlay_.Hwnd(), kSyncTimerId);
     KillTimer(overlay_.Hwnd(), kHitPollTimerId);
     KillTimer(overlay_.Hwnd(), kBgPatchTimerId);
+    KillTimer(overlay_.Hwnd(), kDetectTimerId);
   }
   hotkeys_.UnregisterAll();
   hitTest_.Stop();
@@ -180,6 +199,105 @@ void AppController::SendHostState(const TargetWindowState& state) {
 void AppController::SendLayoutState() {
   if (!uiReady_) return;
   webview_.PostJson(SerializeLayoutJson(layoutStore_.Current(), "layoutState"));
+}
+
+void AppController::SendScreenState() {
+  if (!uiReady_ || detectedScreenMode_ == ScreenMode::Unknown) return;
+
+  const char* screenStr = (detectedScreenMode_ == ScreenMode::Shop) ? "shop" : "lobby";
+  const bool hasBtns = (detectedScreenMode_ == ScreenMode::Shop) && detectedHasActionBtns_;
+  const double topPct = hasBtns ? detectedActionTopPct_ : 74.2;
+  const int roundedTopTenths = static_cast<int>(std::lround(topPct * 10.0));
+  const int itemPrice = (detectedScreenMode_ == ScreenMode::Shop && hasBtns) ? cachedShopItem_.price : 0;
+  const std::string& itemName = (detectedScreenMode_ == ScreenMode::Shop && hasBtns) ? cachedShopItem_.itemName : std::string{};
+  const std::string& itemKind = (detectedScreenMode_ == ScreenMode::Shop && hasBtns) ? cachedShopItem_.itemKind : std::string{};
+
+  std::string stateKey = std::string(screenStr) + "|" + (hasBtns ? "1" : "0") + "|" +
+                         std::to_string(roundedTopTenths) + "|" + std::to_string(itemPrice) + "|" +
+                         itemName + "|" + itemKind;
+  if (stateKey == lastSentScreenStateKey_) {
+    return;
+  }
+  lastSentScreenStateKey_ = std::move(stateKey);
+
+  char topBuf[32]{};
+  std::snprintf(topBuf, sizeof(topBuf), "%.3f", topPct);
+
+  std::string json = "{";
+  json += R"("type":"screenState",)";
+  json += R"("screen":")" + std::string(screenStr) + R"(",)";
+  json += R"("hasActionButtons":)";
+  json += (hasBtns ? "true," : "false,");
+  json += R"("actionBtnTopPct":)" + std::string(topBuf) + ",";
+  json += R"("itemName":")" + JsonEscape(itemName) + R"(",)";
+  json += R"("price":)" + std::to_string(itemPrice) + ",";
+  json += R"("itemKind":")" + JsonEscape(itemKind) + R"("})";
+  webview_.PostJson(json);
+}
+
+void AppController::PollScreenStateAsync() {
+  if (!uiReady_ || mode_ == OverlayMode::Modal) return;
+  const TargetWindowState& st = tracker_.CurrentState();
+  if (!st.shouldShowOverlay || !st.hwnd) return;
+  if (detectInFlight_->exchange(true)) return;
+
+  const HWND targetHwnd = st.hwnd;
+  const RECT clientRc = st.clientScreenRect;
+  const HWND notifyHwnd = overlay_.Hwnd();
+  const uint64_t seq = ++detectSeq_;
+  const auto alive = alive_;
+  const auto inFlight = detectInFlight_;
+  const uint64_t prevItemHash = cachedShopItemHash_;
+  const int prevPrice = cachedShopItem_.price;
+  const ULONGLONG nowTick = GetTickCount64();
+  const bool retryPrice = (prevPrice == 0 && (nowTick - lastShopOcrTickMs_) >= 600);
+
+  std::thread([alive, inFlight, notifyHwnd, targetHwnd, clientRc, seq, prevItemHash, retryPrice]() {
+    AtomicFlagReset clearFlag{inFlight};
+    if (!alive->load()) return;
+
+    CapturedFrame frame;
+    if (!CaptureDesktopScreenBgra(targetHwnd, clientRc, frame)) {
+      return;
+    }
+
+    ScreenStateAnalysis analysis = AnalyzeShopScreenState(frame);
+    auto payload = std::make_unique<ScreenDetectPayload>();
+    payload->seq = seq;
+    payload->analysis = analysis;
+
+    if (analysis.mode == ScreenMode::Shop && analysis.hasActionButtons) {
+      const uint64_t itemHash = HashShopItemDetailRegion(frame, analysis.actionBtnTopPct);
+      payload->itemHash = itemHash;
+      if (itemHash != 0 && (itemHash != prevItemHash || retryPrice)) {
+        const NormalizedRect dynPurchase{
+            analysis.purchaseBtnXPct,
+            analysis.actionBtnTopPct,
+            analysis.purchaseBtnWPct,
+            analysis.purchaseBtnHPct};
+        const NormalizedRect dynGift{
+            analysis.giftBtnXPct,
+            analysis.actionBtnTopPct,
+            analysis.giftBtnWPct,
+            analysis.giftBtnHPct};
+        winrt::init_apartment(winrt::apartment_type::multi_threaded);
+        payload->ocrResult = RecognizeShopItemFromFrame(frame, dynPurchase, dynGift);
+        winrt::uninit_apartment();
+        payload->updatedOcr = true;
+      }
+    }
+
+    if (!alive->load() || !notifyHwnd || !IsWindow(notifyHwnd)) {
+      return;
+    }
+    if (PostMessageW(
+            notifyHwnd,
+            OverlayWindow::kScreenDetectCompleteMsg,
+            0,
+            reinterpret_cast<LPARAM>(payload.get()))) {
+      payload.release();
+    }
+  }).detach();
 }
 
 void AppController::SendVbucksBgPatchIfChanged(bool force) {
@@ -247,14 +365,29 @@ void AppController::TriggerOcrAction(std::string action) {
   CaptureTargetClientBgra(st.hwnd, st.clientScreenRect, frame);
 
   const uint64_t seq = ++ocrSeq_;
-  const OverlayLayout layout = layoutStore_.Current();
+  OverlayLayout layout = layoutStore_.Current();
+  if (detectedScreenMode_ == ScreenMode::Shop && detectedHasActionBtns_) {
+    layout.purchaseBtn = NormalizedRect{4.2, detectedActionTopPct_, 19.1, 5.0};
+    layout.giftBtn = NormalizedRect{24.8, detectedActionTopPct_, 6.3, 5.0};
+  }
+  const ShopOcrResult fallbackCached = cachedShopItem_;
   const HWND notifyHwnd = overlay_.Hwnd();
   const auto alive = alive_;
 
-  std::thread([alive, notifyHwnd, seq, action = std::move(action), frame = std::move(frame), layout]() mutable {
+  std::thread([alive, notifyHwnd, seq, action = std::move(action), frame = std::move(frame), layout, fallbackCached]() mutable {
     winrt::init_apartment(winrt::apartment_type::multi_threaded);
     ShopOcrResult ocr = RecognizeShopItemFromFrame(frame, layout.purchaseBtn, layout.giftBtn);
     winrt::uninit_apartment();
+
+    if (ocr.price == 0 && fallbackCached.price > 0) {
+      ocr.price = fallbackCached.price;
+    }
+    if (ocr.itemName.empty() && !fallbackCached.itemName.empty()) {
+      ocr.itemName = fallbackCached.itemName;
+    }
+    if (ocr.itemKind.empty() && !fallbackCached.itemKind.empty()) {
+      ocr.itemKind = fallbackCached.itemKind;
+    }
 
     if (!alive->load() || !notifyHwnd || !IsWindow(notifyHwnd)) {
       return;
@@ -275,6 +408,41 @@ void AppController::TriggerOcrAction(std::string action) {
 }
 
 void AppController::OnAppMessage(UINT msg, WPARAM, LPARAM lParam) {
+  if (msg == OverlayWindow::kScreenDetectCompleteMsg) {
+    std::unique_ptr<ScreenDetectPayload> payload(
+        reinterpret_cast<ScreenDetectPayload*>(lParam));
+    if (!payload || payload->seq != detectSeq_ || !uiReady_) return;
+
+    if (payload->analysis.mode != ScreenMode::Unknown) {
+      const bool modeChanged = (payload->analysis.mode != detectedScreenMode_);
+      detectedScreenMode_ = payload->analysis.mode;
+      detectedHasActionBtns_ = payload->analysis.hasActionButtons;
+      if (detectedHasActionBtns_) {
+        detectedActionTopPct_ = payload->analysis.actionBtnTopPct;
+      }
+
+      if (detectedScreenMode_ != ScreenMode::Shop || !detectedHasActionBtns_) {
+        cachedShopItemHash_ = 0;
+        cachedShopItem_ = ShopOcrResult{};
+      } else if (payload->updatedOcr) {
+        cachedShopItemHash_ = payload->itemHash;
+        lastShopOcrTickMs_ = GetTickCount64();
+        if (payload->ocrResult.price > 0 || !payload->ocrResult.itemName.empty()) {
+          cachedShopItem_ = std::move(payload->ocrResult);
+        }
+      }
+
+      if (modeChanged) {
+        lastBgPatchHash_ = 0;
+      }
+      SendScreenState();
+      if (modeChanged) {
+        SendVbucksBgPatchIfChanged(true);
+      }
+    }
+    return;
+  }
+
   if (msg != OverlayWindow::kOcrCompleteMsg) return;
   std::unique_ptr<OcrCompletionPayload> payload(
       reinterpret_cast<OcrCompletionPayload*>(lParam));
@@ -309,10 +477,13 @@ void AppController::OnWebMessage(const std::string& utf8Json) {
   if (type == "ready") {
     uiReady_ = true;
     lastBgPatchHash_ = 0;
+    lastSentScreenStateKey_.clear();
     tracker_.RefreshNow();
     SendHostState(tracker_.CurrentState());
     SendLayoutState();
+    SendScreenState();
     SendVbucksBgPatchIfChanged(true);
+    PollScreenStateAsync();
     return;
   }
 
@@ -442,6 +613,8 @@ void AppController::OnTimer(UINT_PTR timerId) {
     }
   } else if (timerId == kBgPatchTimerId) {
     SendVbucksBgPatchIfChanged(false);
+  } else if (timerId == kDetectTimerId) {
+    PollScreenStateAsync();
   }
 }
 

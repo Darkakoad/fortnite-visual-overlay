@@ -10,6 +10,8 @@ export type ItemKind =
 
 export type OverlayMode = 'passive' | 'modal';
 
+export type ScreenMode = 'lobby' | 'shop';
+
 export type GiftThemeId = 'red_gold' | 'blue_silver' | 'purple' | 'pink';
 
 export type CalibrationTargetKey = 'vbucks' | 'purchaseBtn' | 'giftBtn';
@@ -109,6 +111,15 @@ export type HostIncomingMessage =
       layout: OverlayLayout;
     }
   | BgPatchMessage
+  | {
+      type: 'screenState';
+      screen: ScreenMode;
+      hasActionButtons: boolean;
+      actionBtnTopPct: number;
+      itemName: string;
+      price: number;
+      itemKind: string;
+    }
   | {
       type: 'ocrResult';
       action: 'purchase' | 'gift';

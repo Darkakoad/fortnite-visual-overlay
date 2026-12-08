@@ -60,11 +60,14 @@ class AppController {
   static constexpr UINT_PTR kSyncTimerId = 1;
   static constexpr UINT_PTR kHitPollTimerId = 2;
   static constexpr UINT_PTR kBgPatchTimerId = 3;
+  static constexpr UINT_PTR kDetectTimerId = 4;
 
   void OnTargetStateChanged(const TargetWindowState& state);
   void SendHostState(const TargetWindowState& state);
   void SendLayoutState();
+  void SendScreenState();
   void SendVbucksBgPatchIfChanged(bool force = false);
+  void PollScreenStateAsync();
   void OnWebMessage(const std::string& utf8Json);
   void OnAppMessage(UINT msg, WPARAM wParam, LPARAM lParam);
   void OnHotkey(int hotkeyId);
@@ -85,8 +88,18 @@ class AppController {
   HotkeyManager hotkeys_;
 
   std::shared_ptr<std::atomic<bool>> alive_ = std::make_shared<std::atomic<bool>>(true);
+  std::shared_ptr<std::atomic<bool>> detectInFlight_ = std::make_shared<std::atomic<bool>>(false);
   uint64_t ocrSeq_ = 0;
+  uint64_t detectSeq_ = 0;
   uint64_t lastBgPatchHash_ = 0;
+
+  ScreenMode detectedScreenMode_ = ScreenMode::Unknown;
+  bool detectedHasActionBtns_ = false;
+  double detectedActionTopPct_ = 74.2;
+  uint64_t cachedShopItemHash_ = 0;
+  ULONGLONG lastShopOcrTickMs_ = 0;
+  ShopOcrResult cachedShopItem_{};
+  std::string lastSentScreenStateKey_;
 
   bool uiReady_ = false;
   bool wasShowingOverlay_ = false;

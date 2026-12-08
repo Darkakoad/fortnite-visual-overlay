@@ -12,6 +12,21 @@ namespace {
 using Microsoft::WRL::Callback;
 using Microsoft::WRL::ComPtr;
 
+std::wstring ResolveExecutableDirectory() {
+  wchar_t exePath[MAX_PATH]{};
+  const DWORD len = GetModuleFileNameW(nullptr, exePath, MAX_PATH);
+  if (len == 0 || len >= MAX_PATH) {
+    return {};
+  }
+  std::wstring path(exePath, len);
+  const size_t slash = path.find_last_of(L"\\/");
+  if (slash == std::wstring::npos) {
+    return {};
+  }
+  path.resize(slash);
+  return path;
+}
+
 std::wstring Utf8ToWide(std::string_view utf8) {
   if (utf8.empty()) return {};
   const int needed = MultiByteToWideChar(
@@ -273,6 +288,18 @@ void WebViewHost::ConfigureWebView() {
           })
           .Get(),
       &webMessageToken_);
+
+  // Map local application directory to https://assets.local/ for optional Burbank font files
+  const std::wstring appDir = ResolveExecutableDirectory();
+  if (!appDir.empty()) {
+    ComPtr<ICoreWebView2_3> webview3;
+    if (SUCCEEDED(webview_.As(&webview3)) && webview3) {
+      webview3->SetVirtualHostNameToFolderMapping(
+          L"assets.local",
+          appDir.c_str(),
+          COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_ALLOW);
+    }
+  }
 
   // Serve embedded single-file UI directly from in-memory RCDATA resource
   webview_->AddWebResourceRequestedFilter(

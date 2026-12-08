@@ -37,12 +37,46 @@ struct BgStripPatch {
   uint64_t hash = 0;
 };
 
+enum class ScreenMode {
+  Unknown,
+  Lobby,
+  Shop,
+};
+
+struct ScreenStateAnalysis {
+  ScreenMode mode = ScreenMode::Unknown;
+  bool hasEscBack = false;
+  bool hasTopCenterNavTabs = false;
+  bool hasShopAvatar = false;
+  bool hasActionButtons = false;
+  double actionBtnTopPct = 74.2;
+  double purchaseBtnXPct = 4.2;
+  double purchaseBtnWPct = 19.1;
+  double purchaseBtnHPct = 5.0;
+  double giftBtnXPct = 24.8;
+  double giftBtnWPct = 6.3;
+  double giftBtnHPct = 5.0;
+};
+
 // Pure parser for OCR lines extracted from Fortnite's Item Shop screen.
 ShopOcrResult ParseShopOcrLines(const std::vector<OcrLineCandidate>& lines);
+
+// Multi-point Lobby vs Shop detector and vertical yellow button scanner.
+ScreenStateAnalysis AnalyzeShopScreenState(const CapturedFrame& frame) noexcept;
+
+// Fast pixel hash of the left Shop item detail region above the action button for OCR change detection.
+uint64_t HashShopItemDetailRegion(const CapturedFrame& frame, double actionBtnTopPct) noexcept;
 
 // Captures the live client area of targetHwnd using BitBlt, DXGI OutputDuplication fallback,
 // or PrintWindow(PW_RENDERFULLCONTENT) fallback.
 bool CaptureTargetClientBgra(
+    HWND targetHwnd,
+    const RECT& clientScreenRect,
+    CapturedFrame& outFrame);
+
+// Captures Fortnite client coordinates directly from the desktop (GetDC(nullptr) BitBlt / DXGI)
+// without calling GetDC(targetHwnd), falling back to PrintWindow only when headless.
+bool CaptureDesktopScreenBgra(
     HWND targetHwnd,
     const RECT& clientScreenRect,
     CapturedFrame& outFrame);

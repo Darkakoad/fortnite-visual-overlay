@@ -69,6 +69,12 @@ bool OverlayWindow::Create(
   // Initialize layered window alpha attributes cleanly alongside WS_EX_NOREDIRECTIONBITMAP
   SetLayeredWindowAttributes(hwnd_, 0, 255, LWA_ALPHA);
 
+  // Exclude overlay from desktop/DXGI captures so detection sees the real Fortnite frame underneath
+  constexpr DWORD kWdaExcludeFromCapture = 0x00000011;
+  if (!SetWindowDisplayAffinity(hwnd_, kWdaExcludeFromCapture)) {
+    SetWindowDisplayAffinity(hwnd_, WDA_MONITOR);
+  }
+
   if (trayEnabled_) {
     AddTrayIcon();
   }

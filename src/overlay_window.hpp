@@ -10,6 +10,7 @@ class OverlayWindow {
  public:
   static constexpr UINT kTrayCallbackMsg = WM_APP + 42;
   static constexpr UINT kOcrCompleteMsg = WM_APP + 43;
+  static constexpr UINT kScreenDetectCompleteMsg = WM_APP + 44;
   static constexpr UINT kTrayExitCmd = 4001;
 
   using MouseCallback = std::function<void(UINT msg, WPARAM wParam, LPARAM lParam)>;

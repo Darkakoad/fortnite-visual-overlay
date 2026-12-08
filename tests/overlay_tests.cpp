@@ -350,6 +350,116 @@ void TestLayoutStoreAndOcrParsing() {
   CHECK(parsedOcr.price == 1500);
   CHECK(parsedOcr.itemKind == "OUTFIT");
 
+  // Ignore bundle discount pills ("2,500 V-BUCKS OFF") when parsing actual Shop price
+  const std::vector<fn_overlay::OcrLineCandidate> bundleLines = {
+      {"2,500 V-BUCKS OFF", 0.05, 18.0},
+      {"PHANTOM BUNDLE", 0.38, 42.0},
+      {"1,800", 0.56, 30.0},
+      {"GET V-BUCKS", 0.85, 22.0},
+  };
+  const fn_overlay::ShopOcrResult parsedBundleOcr = fn_overlay::ParseShopOcrLines(bundleLines);
+  CHECK(parsedBundleOcr.itemName == "PHANTOM BUNDLE");
+  CHECK(parsedBundleOcr.price == 1800);
+
+  // Multi-point Lobby vs Shop detector & dynamic yellow button scanner (1920x1080)
+  {
+    auto makeFrame = [](int w, int h, BYTE r, BYTE g, BYTE b) {
+      fn_overlay::CapturedFrame f;
+      f.width = w;
+      f.height = h;
+      f.bgra.resize(static_cast<size_t>(w) * h * 4);
+      for (size_t i = 0; i < f.bgra.size(); i += 4) {
+        f.bgra[i + 0] = b;
+        f.bgra[i + 1] = g;
+        f.bgra[i + 2] = r;
+        f.bgra[i + 3] = 255;
+      }
+      return f;
+    };
+    auto fillBox = [](fn_overlay::CapturedFrame& f, double x0p, double y0p, double x1p, double y1p,
+                      BYTE r, BYTE g, BYTE b) {
+      const int x0 = std::clamp(static_cast<int>(f.width * x0p / 100.0), 0, f.width);
+      const int x1 = std::clamp(static_cast<int>(f.width * x1p / 100.0), 0, f.width);
+      const int y0 = std::clamp(static_cast<int>(f.height * y0p / 100.0), 0, f.height);
+      const int y1 = std::clamp(static_cast<int>(f.height * y1p / 100.0), 0, f.height);
+      for (int y = y0; y < y1; ++y) {
+        for (int x = x0; x < x1; ++x) {
+          const size_t i = (static_cast<size_t>(y) * f.width + x) * 4;
+          f.bgra[i + 0] = b;
+          f.bgra[i + 1] = g;
+          f.bgra[i + 2] = r;
+        }
+      }
+    };
+    auto drawGlyphStripes = [&](fn_overlay::CapturedFrame& f, double x0p, double y0p, double x1p, double y1p) {
+      const int x0 = static_cast<int>(f.width * x0p / 100.0);
+      const int x1 = static_cast<int>(f.width * x1p / 100.0);
+      const int y0 = static_cast<int>(f.height * y0p / 100.0);
+      const int y1 = static_cast<int>(f.height * y1p / 100.0);
+      for (int y = y0; y < y1; ++y) {
+        for (int x = x0; x < x1; ++x) {
+          if (((x - x0) / 3) % 2 == 0) {
+            const size_t i = (static_cast<size_t>(y) * f.width + x) * 4;
+            f.bgra[i + 0] = 250;
+            f.bgra[i + 1] = 250;
+            f.bgra[i + 2] = 250;
+          }
+        }
+      }
+    };
+
+    // Case 1: Lobby (top-center tabs across 15%-52%, top-right avatar, no ESC BACK)
+    auto lobbyFrame = makeFrame(1920, 1080, 18, 52, 110);
+    fillBox(lobbyFrame, 93.2, 4.0, 96.2, 8.8, 70, 170, 245);
+    fillBox(lobbyFrame, 94.0, 4.8, 95.4, 7.6, 220, 235, 255);
+    drawGlyphStripes(lobbyFrame, 16.0, 4.7, 20.5, 6.0);
+    drawGlyphStripes(lobbyFrame, 22.0, 4.7, 26.5, 6.0);
+    drawGlyphStripes(lobbyFrame, 28.5, 4.7, 33.0, 6.0);
+    drawGlyphStripes(lobbyFrame, 34.5, 4.7, 39.5, 6.0);
+    drawGlyphStripes(lobbyFrame, 41.0, 4.7, 46.5, 6.0);
+    const auto lobbyRes = fn_overlay::AnalyzeShopScreenState(lobbyFrame);
+    CHECK(lobbyRes.mode == fn_overlay::ScreenMode::Lobby);
+    CHECK(lobbyRes.hasEscBack == false);
+    CHECK(lobbyRes.hasTopCenterNavTabs == true);
+
+    // Case 2: Shop Bundle WITH top-left white "2,500 V-BUCKS OFF" pill (4.2%-14.5%) & button at 84.3%
+    auto bundleFrame = makeFrame(1920, 1080, 16, 26, 62);
+    fillBox(bundleFrame, 4.2, 4.0, 14.5, 6.8, 255, 255, 255);  // white discount badge must NOT force Lobby
+    fillBox(bundleFrame, 93.2, 4.0, 96.2, 8.8, 65, 160, 240);
+    fillBox(bundleFrame, 94.0, 4.8, 95.4, 7.6, 235, 240, 255);
+    fillBox(bundleFrame, 86.2, 92.2, 93.8, 95.6, 16, 24, 42);    // ESC BACK dark pill
+    drawGlyphStripes(bundleFrame, 86.8, 92.8, 93.2, 95.0);       // ESC BACK crisp keycap/letters
+    fillBox(bundleFrame, 4.2, 84.3, 23.3, 89.3, 247, 255, 25);   // Yellow button at y=84.3%
+    const auto bundleRes = fn_overlay::AnalyzeShopScreenState(bundleFrame);
+    CHECK(bundleRes.mode == fn_overlay::ScreenMode::Shop);
+    CHECK(bundleRes.hasEscBack == true);
+    CHECK(bundleRes.hasTopCenterNavTabs == false);
+    CHECK(bundleRes.hasActionButtons == true);
+    CHECK(std::fabs(bundleRes.actionBtnTopPct - 84.3) < 0.2);
+
+    // Case 3: Single Item Shop screen (yellow button at y=74.2%)
+    auto singleFrame = makeFrame(1920, 1080, 16, 26, 62);
+    fillBox(singleFrame, 93.2, 4.0, 96.2, 8.8, 65, 160, 240);
+    fillBox(singleFrame, 94.0, 4.8, 95.4, 7.6, 235, 240, 255);
+    fillBox(singleFrame, 86.2, 92.2, 93.8, 95.6, 16, 24, 42);
+    drawGlyphStripes(singleFrame, 86.8, 92.8, 93.2, 95.0);
+    fillBox(singleFrame, 4.2, 74.2, 23.3, 79.2, 247, 255, 25);
+    const auto singleRes = fn_overlay::AnalyzeShopScreenState(singleFrame);
+    CHECK(singleRes.mode == fn_overlay::ScreenMode::Shop);
+    CHECK(singleRes.hasActionButtons == true);
+    CHECK(std::fabs(singleRes.actionBtnTopPct - 74.2) < 0.2);
+
+    // Case 4: Main Shop grid (ESC BACK present, no left-side yellow action button)
+    auto gridFrame = makeFrame(1920, 1080, 16, 26, 62);
+    fillBox(gridFrame, 93.2, 4.0, 96.2, 8.8, 65, 160, 240);
+    fillBox(gridFrame, 94.0, 4.8, 95.4, 7.6, 235, 240, 255);
+    fillBox(gridFrame, 86.2, 92.2, 93.8, 95.6, 16, 24, 42);
+    drawGlyphStripes(gridFrame, 86.8, 92.8, 93.2, 95.0);
+    const auto gridRes = fn_overlay::AnalyzeShopScreenState(gridFrame);
+    CHECK(gridRes.mode == fn_overlay::ScreenMode::Shop);
+    CHECK(gridRes.hasActionButtons == false);
+  }
+
   // Live Windows.Media.Ocr + DemoWindow capture verification
   fn_overlay::DemoWindow demo;
   CHECK(demo.Create(GetModuleHandleW(nullptr), 1280, 720) == true);
@@ -600,6 +710,10 @@ void TestLiveWin32OverlayAttachmentAndTransparency() {
   CHECK((style & WS_POPUP) != 0);
   CHECK((exStyle & WS_EX_LAYERED) != 0);
   CHECK((exStyle & WS_EX_TOOLWINDOW) != 0);
+
+  DWORD affinity = WDA_NONE;
+  CHECK(GetWindowDisplayAffinity(overlayHwnd, &affinity) != FALSE);
+  CHECK(affinity != WDA_NONE);
 
   COLORREF crKey = 0;
   BYTE bAlpha = 0;

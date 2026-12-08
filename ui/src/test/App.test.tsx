@@ -25,7 +25,7 @@ describe('Fortnite Infinite Visual Overlay UI', () => {
     vi.unstubAllGlobals();
   });
 
-  it('starts in transparent passive mode with bare V-Bucks HUD at 55.8%, 4.9% and Montserrat 800 styling', () => {
+  it('starts in transparent passive mode with bare V-Bucks HUD at 55.8%, 4.9% and Burbank Small Black styling', () => {
     render(<App />);
     const badge = screen.getByTestId('vbucks-badge');
     expect(badge).toBeInTheDocument();
@@ -52,10 +52,11 @@ describe('Fortnite Infinite Visual Overlay UI', () => {
     const amount = screen.getByTestId('vbucks-amount');
     expect(amount).toHaveStyle({
       fontSize: '1.53vh',
-      fontWeight: '800',
+      fontWeight: '900',
       letterSpacing: '0.02em',
       lineHeight: '1',
     });
+    expect(amount.style.fontFamily).toContain('Burbank Small Black');
     expect(amount.style.transform).toBe('');
     expect(amount).toHaveTextContent('1,250');
 
@@ -303,6 +304,96 @@ describe('Fortnite Infinite Visual Overlay UI', () => {
 
     expect(screen.getByTestId('purchase-item-name')).toHaveTextContent('GOJO SATORU');
     expect(screen.getByTestId('purchase-item-price')).toHaveTextContent('1,800');
+    delete (window as unknown as { chrome?: unknown }).chrome;
+  });
+
+  it('auto-snaps V-Bucks to right:8.2% top:4.25% in SHOP mode, tracks single vs bundle button Y, and shows yellow PURCHASE cap when funded', async () => {
+    let listener: ((e: { data: unknown }) => void) | null = null;
+    (window as unknown as { chrome?: unknown }).chrome = {
+      webview: {
+        postMessage: vi.fn(),
+        addEventListener: (_: string, cb: (e: { data: unknown }) => void) => {
+          listener = cb;
+        },
+        removeEventListener: vi.fn(),
+      },
+    };
+
+    render(<App />);
+    expect(listener).not.toBeNull();
+
+    // 1. Enter Shop single-item screen (1,500 V-Bucks vs starting balance 1,250 -> cap hidden)
+    await act(async () => {
+      listener!({
+        data: {
+          type: 'screenState',
+          screen: 'shop',
+          hasActionButtons: true,
+          actionBtnTopPct: 74.2,
+          itemName: 'AURA',
+          price: 1500,
+          itemKind: 'Outfit',
+        },
+      });
+    });
+
+    const badge = screen.getByTestId('vbucks-badge');
+    expect(badge.style.right).toBe('8.2%');
+    expect(badge.style.top).toBe('4.25%');
+
+    const purchaseBtn = screen.getByTestId('real-purchase-hitbox');
+    const giftBtn = screen.getByTestId('real-gift-hitbox');
+    expect(purchaseBtn.style.left).toBe('4.2%');
+    expect(purchaseBtn.style.top).toBe('74.2%');
+    expect(purchaseBtn.style.width).toBe('19.1%');
+    expect(purchaseBtn.style.height).toBe('5%');
+    expect(giftBtn.style.left).toBe('24.8%');
+    expect(giftBtn.style.top).toBe('74.2%');
+    expect(giftBtn.style.width).toBe('6.3%');
+    expect(giftBtn.style.height).toBe('5%');
+    expect(screen.queryByTestId('visual-purchase-cap')).not.toBeInTheDocument();
+
+    // 2. Add +1,000 V-Bucks (1,250 -> 2,250 >= 1,500) -> yellow #F7FF19 PURCHASE cap appears
+    fireEvent.keyDown(window, { code: 'NumpadAdd', key: '+' });
+    expect(screen.getByTestId('visual-purchase-cap')).toHaveTextContent('PURCHASE');
+    expect(purchaseBtn.style.background).toBe('rgb(247, 255, 25)');
+    expect(purchaseBtn.style.fontFamily).toContain('Burbank Small Black');
+
+    // 3. Switch to Bundle (y: 84.3%, price 2,800 > 2,250 -> cap hides again and hitboxes shift to 84.3%)
+    await act(async () => {
+      listener!({
+        data: {
+          type: 'screenState',
+          screen: 'shop',
+          hasActionButtons: true,
+          actionBtnTopPct: 84.3,
+          itemName: 'PHANTOM BUNDLE',
+          price: 2800,
+          itemKind: 'Bundle',
+        },
+      });
+    });
+    expect(screen.getByTestId('real-purchase-hitbox').style.top).toBe('84.3%');
+    expect(screen.getByTestId('real-gift-hitbox').style.top).toBe('84.3%');
+    expect(screen.queryByTestId('visual-purchase-cap')).not.toBeInTheDocument();
+
+    // 4. Return to Lobby -> restores 55.8%, 4.9%
+    await act(async () => {
+      listener!({
+        data: {
+          type: 'screenState',
+          screen: 'lobby',
+          hasActionButtons: false,
+          actionBtnTopPct: 74.2,
+          itemName: '',
+          price: 0,
+          itemKind: '',
+        },
+      });
+    });
+    expect(screen.getByTestId('vbucks-badge').style.left).toBe('55.8%');
+    expect(screen.getByTestId('vbucks-badge').style.top).toBe('4.9%');
+
     delete (window as unknown as { chrome?: unknown }).chrome;
   });
 });

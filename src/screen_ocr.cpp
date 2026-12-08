@@ -401,9 +401,12 @@ int ExtractPriceFromLine(std::string_view lineUpper, bool& outHasExplicitContext
       lineUpper.find("VBUCK") != std::string_view::npos ||
       lineUpper.find("PURCHASE") != std::string_view::npos;
 
-  // Reject time strings like 23:59:59 or percentages
+  // Reject time strings like 23:59:59, percentages, or bundle discount badges like "2,500 V-BUCKS OFF"
   if (lineUpper.find(':') != std::string_view::npos ||
-      lineUpper.find('%') != std::string_view::npos) {
+      lineUpper.find('%') != std::string_view::npos ||
+      ContainsWord(lineUpper, "OFF") ||
+      ContainsWord(lineUpper, "SAVE") ||
+      ContainsWord(lineUpper, "DISCOUNT")) {
     return 0;
   }
 
@@ -479,6 +482,8 @@ bool IsUiNoiseLine(std::string_view upper) {
 
   if (upper.find("BUY AS A GIFT") != std::string_view::npos ||
       upper.find("HOLD TO PURCHASE") != std::string_view::npos ||
+      upper.find("V-BUCKS OFF") != std::string_view::npos ||
+      ContainsWord(upper, "OFF") ||
       upper.find("SIMULATED FORTNITE") != std::string_view::npos ||
       upper.find("CLICKS PASSED") != std::string_view::npos ||
       upper.find("ICON SERIES |") != std::string_view::npos ||
@@ -538,6 +543,21 @@ uint64_t HashStripBytes(
   for (uint8_t b : topRgb) mix(b);
   for (uint8_t b : botRgb) mix(b);
   return hash;
+}
+
+inline int LumAt(const CapturedFrame& frame, int x, int y) noexcept {
+  const size_t idx = (static_cast<size_t>(y) * frame.width + x) * 4;
+  return (299 * frame.bgra[idx + 2] + 587 * frame.bgra[idx + 1] + 114 * frame.bgra[idx + 0]) / 1000;
+}
+
+inline bool IsBrightUiPx(const CapturedFrame& frame, int x, int y, int minCh) noexcept {
+  const size_t idx = (static_cast<size_t>(y) * frame.width + x) * 4;
+  return frame.bgra[idx + 2] >= minCh && frame.bgra[idx + 1] >= minCh && frame.bgra[idx + 0] >= minCh;
+}
+
+inline bool IsYellowShopButtonPx(const CapturedFrame& frame, int x, int y) noexcept {
+  const size_t idx = (static_cast<size_t>(y) * frame.width + x) * 4;
+  return frame.bgra[idx + 2] > 220 && frame.bgra[idx + 1] > 220 && frame.bgra[idx + 0] < 60;
 }
 
 }  // namespace
@@ -607,6 +627,204 @@ bool CaptureTargetClientBgra(
     return true;
   }
   return CaptureViaPrintWindow(targetHwnd, outFrame);
+}
+
+bool CaptureDesktopScreenBgra(
+    HWND targetHwnd,
+    const RECT& clientScreenRect,
+    CapturedFrame& outFrame) {
+  if (CaptureViaDesktopBitBlt(clientScreenRect, outFrame)) {
+    return true;
+  }
+  if (CaptureViaDxgi(clientScreenRect, outFrame)) {
+    return true;
+  }
+  // Never invoke PrintWindow on a live interactive DirectX game during 150ms background detection;
+  // only allow PrintWindow fallback inside headless/non-interactive test sessions.
+  if (GetForegroundWindow() == nullptr && targetHwnd) {
+    return CaptureViaPrintWindow(targetHwnd, outFrame);
+  }
+  return false;
+}
+
+ScreenStateAnalysis AnalyzeShopScreenState(const CapturedFrame& frame) noexcept {
+  ScreenStateAnalysis out;
+  const int W = frame.width;
+  const int H = frame.height;
+  if (W < 120 || H < 80 ||
+      frame.bgra.size() < static_cast<size_t>(W) * static_cast<size_t>(H) * 4) {
+    return out;
+  }
+
+  // 1. Primary Shop Signal: bottom-right "ESC BACK" pill (x: 86.2%-93.8%, y: 92.2%-95.6%)
+  {
+    const int x0 = std::clamp(static_cast<int>(W * 0.862), 0, W - 2);
+    const int x1 = std::clamp(static_cast<int>(W * 0.938), x0 + 2, W);
+    const int y0 = std::clamp(static_cast<int>(H * 0.922), 0, H - 2);
+    const int y1 = std::clamp(static_cast<int>(H * 0.956), y0 + 2, H);
+    const int total = std::max(1, (x1 - x0) * (y1 - y0));
+
+    int brightCount = 0;
+    int darkCount = 0;
+    int edgeCount = 0;
+    for (int y = y0; y < y1; ++y) {
+      for (int x = x0; x < x1; ++x) {
+        const int lum = LumAt(frame, x, y);
+        if (IsBrightUiPx(frame, x, y, 200)) ++brightCount;
+        if (lum <= 135) ++darkCount;
+        if (x >= x0 + 2) {
+          const int lumPrev = LumAt(frame, x - 2, y);
+          if (std::abs(lum - lumPrev) >= 65 && std::max(lum, lumPrev) >= 175) {
+            ++edgeCount;
+          }
+        }
+      }
+    }
+
+    const double brightRatio = static_cast<double>(brightCount) / total;
+    const double darkRatio = static_cast<double>(darkCount) / total;
+    const double edgeRatio = static_cast<double>(edgeCount) / total;
+    out.hasEscBack =
+        (brightRatio >= 0.035 && brightRatio <= 0.65 && darkRatio >= 0.15 && edgeRatio >= 0.012);
+  }
+
+  // 2. Top-center navigation bar check (x: 15.0%-52.0%, y: 4.5%-6.2%)
+  // Explicitly ignores top-left [4.2%-14.5%] white pills so bundle "2,500 V-BUCKS OFF" never false-triggers Lobby.
+  {
+    const int x0 = std::clamp(static_cast<int>(W * 0.150), 0, W - 12);
+    const int x1 = std::clamp(static_cast<int>(W * 0.520), x0 + 12, W);
+    const int y0 = std::clamp(static_cast<int>(H * 0.045), 0, H - 2);
+    const int y1 = std::clamp(static_cast<int>(H * 0.062), y0 + 2, H);
+
+    constexpr int kBuckets = 6;
+    const int totalW = x1 - x0;
+    int activeBuckets = 0;
+    for (int b = 0; b < kBuckets; ++b) {
+      const int bx0 = x0 + (totalW * b) / kBuckets;
+      const int bx1 = x0 + (totalW * (b + 1)) / kBuckets;
+      const int total = std::max(1, (bx1 - bx0) * (y1 - y0));
+      int brightCount = 0;
+      int edgeCount = 0;
+      for (int y = y0; y < y1; ++y) {
+        for (int x = bx0; x < bx1; ++x) {
+          if (IsBrightUiPx(frame, x, y, 205)) ++brightCount;
+          if (x >= bx0 + 2) {
+            const int l0 = LumAt(frame, x - 2, y);
+            const int l1 = LumAt(frame, x, y);
+            if (std::abs(l1 - l0) >= 55 && std::max(l0, l1) >= 195) {
+              ++edgeCount;
+            }
+          }
+        }
+      }
+      const double brightRatio = static_cast<double>(brightCount) / total;
+      const double edgeRatio = static_cast<double>(edgeCount) / total;
+      if (brightRatio >= 0.02 && brightRatio <= 0.88 && edgeRatio >= 0.018) {
+        ++activeBuckets;
+      }
+    }
+    out.hasTopCenterNavTabs = (activeBuckets >= 3);
+  }
+
+  // 3. Top-right Shop player avatar slot check (x: 93.0%-96.4%, y: 3.7%-9.3%)
+  {
+    const int x0 = std::clamp(static_cast<int>(W * 0.930), 0, W - 2);
+    const int x1 = std::clamp(static_cast<int>(W * 0.964), x0 + 2, W);
+    const int y0 = std::clamp(static_cast<int>(H * 0.037), 0, H - 2);
+    const int y1 = std::clamp(static_cast<int>(H * 0.093), y0 + 2, H);
+    const int total = std::max(1, (x1 - x0) * (y1 - y0));
+    int minLum = 255;
+    int maxLum = 0;
+    int nonBlack = 0;
+    for (int y = y0; y < y1; ++y) {
+      for (int x = x0; x < x1; ++x) {
+        const int lum = LumAt(frame, x, y);
+        minLum = std::min(minLum, lum);
+        maxLum = std::max(maxLum, lum);
+        if (lum >= 35) ++nonBlack;
+      }
+    }
+    out.hasShopAvatar = ((maxLum - minLum) >= 35 && nonBlack >= total / 8);
+  }
+
+  // Multi-point classification: only classify as Lobby when ESC BACK is absent AND center nav tabs are present
+  if (!out.hasEscBack && out.hasTopCenterNavTabs) {
+    out.mode = ScreenMode::Lobby;
+  } else if (out.hasEscBack || (!out.hasTopCenterNavTabs && out.hasShopAvatar)) {
+    out.mode = ScreenMode::Shop;
+  } else {
+    out.mode = ScreenMode::Unknown;
+  }
+
+  // 4. Dynamic yellow action button vertical scan at x = 12% from y = 70% down to 88%
+  if (out.mode == ScreenMode::Shop) {
+    const int xCol = std::clamp(static_cast<int>(W * 0.12), 0, W - 1);
+    const int yStart = std::clamp(static_cast<int>(H * 0.70), 0, H - 2);
+    const int yEnd = std::clamp(static_cast<int>(H * 0.88), yStart + 1, H);
+    const int minTopRun = std::max(4, H / 180);
+    const int btnBandH = std::max(10, static_cast<int>(H * 0.05));
+
+    for (int y = yStart; y < yEnd; ++y) {
+      if (!IsYellowShopButtonPx(frame, xCol, y)) continue;
+
+      int consecTop = 0;
+      const int maxTopEnd = std::min(H, y + btnBandH);
+      for (int ty = y; ty < maxTopEnd && IsYellowShopButtonPx(frame, xCol, ty); ++ty) {
+        ++consecTop;
+      }
+      if (consecTop < minTopRun) {
+        y += std::max(0, consecTop - 1);
+        continue;
+      }
+
+      int bandRows = 0;
+      int yellowBandRows = 0;
+      const int bandEnd = std::min(H, y + btnBandH);
+      for (int by = y; by < bandEnd; ++by) {
+        ++bandRows;
+        bool rowYellow = IsYellowShopButtonPx(frame, xCol, by);
+        if (!rowYellow && xCol >= 2) rowYellow = IsYellowShopButtonPx(frame, xCol - 2, by);
+        if (!rowYellow && xCol + 2 < W) rowYellow = IsYellowShopButtonPx(frame, xCol + 2, by);
+        if (rowYellow) ++yellowBandRows;
+      }
+
+      if (bandRows > 0 && yellowBandRows * 10 >= bandRows * 3) {
+        out.hasActionButtons = true;
+        out.actionBtnTopPct = (static_cast<double>(y) * 100.0) / static_cast<double>(H);
+        break;
+      }
+    }
+  }
+
+  return out;
+}
+
+uint64_t HashShopItemDetailRegion(const CapturedFrame& frame, double actionBtnTopPct) noexcept {
+  const int W = frame.width;
+  const int H = frame.height;
+  if (W < 100 || H < 80 ||
+      frame.bgra.size() < static_cast<size_t>(W) * static_cast<size_t>(H) * 4) {
+    return 0;
+  }
+  const int x0 = std::clamp(static_cast<int>(W * 0.03), 0, W - 2);
+  const int x1 = std::clamp(static_cast<int>(W * 0.38), x0 + 2, W);
+  const int y0 = std::clamp(static_cast<int>(H * 0.20), 0, H - 2);
+  const double maxBotPct = std::clamp(actionBtnTopPct - 1.0, 25.0, 88.0);
+  const int y1 = std::clamp(static_cast<int>(H * maxBotPct / 100.0), y0 + 2, H);
+
+  uint64_t hash = 14695981039346656037ULL;
+  for (int y = y0; y < y1; y += 4) {
+    const uint8_t* row = frame.bgra.data() + static_cast<size_t>(y) * W * 4;
+    for (int x = x0; x < x1; x += 4) {
+      hash ^= row[x * 4 + 0];
+      hash *= 1099511628211ULL;
+      hash ^= row[x * 4 + 1];
+      hash *= 1099511628211ULL;
+      hash ^= row[x * 4 + 2];
+      hash *= 1099511628211ULL;
+    }
+  }
+  return hash;
 }
 
 ShopOcrResult RecognizeShopItemFromFrame(

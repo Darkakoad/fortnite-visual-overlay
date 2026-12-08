@@ -15,6 +15,7 @@ import {
   OverlayLayout,
   OverlayMode,
   RectPayload,
+  ScreenMode,
 } from './types/shop';
 
 const STORAGE_BALANCE_KEY = 'fn_overlay_v1_balance';
@@ -81,6 +82,16 @@ export const App: React.FC = () => {
   const [celebratedItem, setCelebratedItem] = useState<ActiveCosmeticItem | null>(null);
   const [giftingItem, setGiftingItem] = useState<ActiveCosmeticItem | null>(null);
   const [bgPatch, setBgPatch] = useState<BgPatchMessage | null>(null);
+  const [screenMode, setScreenMode] = useState<ScreenMode>('lobby');
+  const [shopButtons, setShopButtons] = useState<{ visible: boolean; topPct: number }>({
+    visible: false,
+    topPct: 74.2,
+  });
+  const [shopActiveItem, setShopActiveItem] = useState<{
+    name: string;
+    price: number;
+    kind: string;
+  }>({ name: '', price: 0, kind: '' });
   const [viewport, setViewport] = useState<{ w: number; h: number }>({
     w: window.innerWidth || 1920,
     h: window.innerHeight || 1080,
@@ -149,16 +160,29 @@ export const App: React.FC = () => {
       return;
     }
     // Standalone browser / Vitest fallback
-    const fallbackItem = createCosmeticFromOcr('OMEGA KNIGHT', 1500, 'Outfit', false);
+    const fallbackItem =
+      screenMode === 'shop' && shopActiveItem.price > 0
+        ? createCosmeticFromOcr(
+            shopActiveItem.name || 'OMEGA KNIGHT',
+            shopActiveItem.price,
+            shopActiveItem.kind || 'Outfit',
+            true
+          )
+        : createCosmeticFromOcr('OMEGA KNIGHT', 1500, 'Outfit', false);
     if (action === 'purchase') {
       setPurchaseItem(fallbackItem);
     } else {
       setGiftingItem(fallbackItem);
     }
-  }, []);
+  }, [screenMode, shopActiveItem]);
+
+  const showPassiveHitboxes =
+    mode === 'passive' &&
+    !calibrating &&
+    interceptShopButtons &&
+    (screenMode === 'lobby' || shopButtons.visible);
 
   const syncHitRects = useCallback(() => {
-    const showActionHitboxes = mode === 'passive' && !calibrating && interceptShopButtons;
     hostBridge.notifyHitRects({
       dpr: window.devicePixelRatio || 1,
       viewportWidth: window.innerWidth || 1920,
@@ -166,12 +190,12 @@ export const App: React.FC = () => {
       interceptShopButtons,
       vbucks: toRectPayload(vbucksBadgeRef.current),
       vbucksText: toRectPayload(vbucksTextRef.current),
-      purchaseBtn: showActionHitboxes ? toRectPayload(purchaseHitboxRef.current) : null,
-      giftBtn: showActionHitboxes ? toRectPayload(giftHitboxRef.current) : null,
+      purchaseBtn: showPassiveHitboxes ? toRectPayload(purchaseHitboxRef.current) : null,
+      giftBtn: showPassiveHitboxes ? toRectPayload(giftHitboxRef.current) : null,
       drawer: drawerOpen ? toRectPayload(drawerRef.current) : null,
       toast: insufficientNotice ? toRectPayload(toastRef.current) : null,
     });
-  }, [mode, calibrating, interceptShopButtons, drawerOpen, insufficientNotice]);
+  }, [interceptShopButtons, showPassiveHitboxes, drawerOpen, insufficientNotice]);
 
   useEffect(() => {
     hostBridge.notifyReady();
@@ -205,7 +229,19 @@ export const App: React.FC = () => {
       cancelAnimationFrame(raf1);
       window.clearTimeout(timer);
     };
-  }, [syncHitRects, viewport, layout, mode, calibrating, interceptShopButtons, drawerOpen, insufficientNotice, balance]);
+  }, [
+    syncHitRects,
+    viewport,
+    layout,
+    mode,
+    calibrating,
+    interceptShopButtons,
+    drawerOpen,
+    insufficientNotice,
+    balance,
+    screenMode,
+    shopButtons,
+  ]);
 
   useEffect(() => {
     if (typeof ResizeObserver === 'undefined') return;
@@ -239,6 +275,17 @@ export const App: React.FC = () => {
         });
       } else if (msg.type === 'bgPatch') {
         setBgPatch(msg);
+      } else if (msg.type === 'screenState') {
+        setScreenMode(msg.screen);
+        setShopButtons({
+          visible: msg.hasActionButtons,
+          topPct: msg.actionBtnTopPct || 74.2,
+        });
+        setShopActiveItem({
+          name: msg.itemName || '',
+          price: msg.price || 0,
+          kind: msg.itemKind || '',
+        });
       } else if (msg.type === 'ocrResult') {
         setCalibrating(false);
         const detected = createCosmeticFromOcr(
@@ -327,7 +374,22 @@ export const App: React.FC = () => {
     hostBridge.notifyInputFocus(focused);
   }, []);
 
-  const showPassiveHitboxes = mode === 'passive' && !calibrating && interceptShopButtons;
+  const activePurchaseRect =
+    screenMode === 'shop'
+      ? { xPct: 4.2, yPct: shopButtons.topPct, wPct: 19.1, hPct: 5.0 }
+      : layout.purchaseBtn;
+
+  const activeGiftRect =
+    screenMode === 'shop'
+      ? { xPct: 24.8, yPct: shopButtons.topPct, wPct: 6.3, hPct: 5.0 }
+      : layout.giftBtn;
+
+  const showPurchaseCap =
+    screenMode === 'shop' &&
+    showPassiveHitboxes &&
+    shopButtons.visible &&
+    shopActiveItem.price > 0 &&
+    balance >= shopActiveItem.price;
 
   return (
     <div
@@ -335,7 +397,7 @@ export const App: React.FC = () => {
       className="fixed inset-0 pointer-events-none"
       style={{ background: 'transparent' }}
     >
-      {/* Invisible Hitboxes Layered Over Real Fortnite PURCHASE & BUY AS A GIFT Buttons */}
+      {/* Dynamic Hitboxes & Optional Yellow PURCHASE Cap Over Real Fortnite Shop Buttons */}
       {showPassiveHitboxes && (
         <>
           <button
@@ -348,17 +410,28 @@ export const App: React.FC = () => {
             className="pointer-events-auto"
             style={{
               position: 'fixed',
-              left: `${layout.purchaseBtn.xPct}%`,
-              top: `${layout.purchaseBtn.yPct}%`,
-              width: `${layout.purchaseBtn.wPct}%`,
-              height: `${layout.purchaseBtn.hPct}%`,
-              background: 'transparent',
+              left: `${activePurchaseRect.xPct}%`,
+              top: `${activePurchaseRect.yPct}%`,
+              width: `${activePurchaseRect.wPct}%`,
+              height: `${activePurchaseRect.hPct}%`,
+              background: showPurchaseCap ? '#F7FF19' : 'transparent',
+              color: '#0b101d',
+              fontFamily: "'Burbank Small Black', 'Montserrat', sans-serif",
+              fontWeight: 900,
+              fontSize: '1.85vh',
+              letterSpacing: '0.04em',
+              borderRadius: '4px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
               border: 'none',
               outline: 'none',
               cursor: 'pointer',
               zIndex: 82,
             }}
-          />
+          >
+            {showPurchaseCap && <span data-testid="visual-purchase-cap">PURCHASE</span>}
+          </button>
           <button
             ref={giftHitboxRef}
             type="button"
@@ -369,10 +442,10 @@ export const App: React.FC = () => {
             className="pointer-events-auto"
             style={{
               position: 'fixed',
-              left: `${layout.giftBtn.xPct}%`,
-              top: `${layout.giftBtn.yPct}%`,
-              width: `${layout.giftBtn.wPct}%`,
-              height: `${layout.giftBtn.hPct}%`,
+              left: `${activeGiftRect.xPct}%`,
+              top: `${activeGiftRect.yPct}%`,
+              width: `${activeGiftRect.wPct}%`,
+              height: `${activeGiftRect.hPct}%`,
               background: 'transparent',
               border: 'none',
               outline: 'none',
@@ -391,6 +464,7 @@ export const App: React.FC = () => {
           rect={layout.vbucks}
           typography={layout.typography}
           bgPatch={bgPatch}
+          screenMode={screenMode}
           badgeRef={vbucksBadgeRef}
           textRegionRef={vbucksTextRef}
           onStealthAdd2800={() => {
