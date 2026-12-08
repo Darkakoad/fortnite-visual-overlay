@@ -779,7 +779,7 @@ void TestLiveWin32OverlayAttachmentAndTransparency() {
 
   DWORD affinity = WDA_NONE;
   CHECK(GetWindowDisplayAffinity(overlayHwnd, &affinity) != FALSE);
-  CHECK(affinity != WDA_NONE);
+  CHECK(affinity == WDA_NONE);
 
   COLORREF crKey = 0;
   BYTE bAlpha = 0;
@@ -1015,16 +1015,19 @@ void TestLiveWin32OverlayAttachmentAndTransparency() {
   PumpMessagesFor(150);
   CHECK(IsWindowVisible(overlayHwnd) != FALSE);
 
-  // Focus loss hides overlay; returning focus shows it
+  // Focus loss (Alt + Tab) keeps overlay visible, drops WS_EX_TOPMOST, and places it right above targetHwnd
   simulatedFg = unrelatedHwnd;
   controller.RefreshTracker();
   PumpMessagesFor(150);
-  CHECK(IsWindowVisible(overlayHwnd) == FALSE);
+  CHECK(IsWindowVisible(overlayHwnd) != FALSE);
+  CHECK((GetWindowLongPtrW(overlayHwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) == 0);
+  CHECK(IsWindowAbove(overlayHwnd, targetHwnd));
 
   simulatedFg = targetHwnd;
   controller.RefreshTracker();
   PumpMessagesFor(150);
   CHECK(IsWindowVisible(overlayHwnd) != FALSE);
+  CHECK((GetWindowLongPtrW(overlayHwnd, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0);
 
   controller.Shutdown();
   DestroyWindow(unrelatedHwnd);

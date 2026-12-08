@@ -39,8 +39,8 @@ class OverlayWindow {
       AppMessageCallback onAppMessage = nullptr);
 
   void Destroy();
-  void SyncToRect(const RECT& screenClientRect, bool show);
-  void EnsureTopMostAbove(HWND targetHwnd) noexcept;
+  void SyncToRect(const RECT& screenClientRect, bool show, bool wantTopMost = true);
+  void EnsureTopMostAbove(HWND targetHwnd, bool wantTopMost = true) noexcept;
   void AddTrayIcon();
   void RemoveTrayIcon();
 

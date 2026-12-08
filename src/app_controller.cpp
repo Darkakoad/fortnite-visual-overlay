@@ -390,7 +390,8 @@ void AppController::OnTargetStateChanged(const TargetWindowState& state) {
   const bool becameVisible = (!wasShowingOverlay_ && state.shouldShowOverlay);
   wasShowingOverlay_ = state.shouldShowOverlay;
 
-  overlay_.SyncToRect(state.clientScreenRect, state.shouldShowOverlay);
+  overlay_.SyncToRect(state.clientScreenRect, state.shouldShowOverlay, state.foregroundAllowed);
+  overlay_.EnsureTopMostAbove(state.hwnd, state.foregroundAllowed);
   hitTest_.SetOverlayVisible(state.shouldShowOverlay);
 
   if (state.shouldShowOverlay && w > 0 && h > 0) {
@@ -664,8 +665,9 @@ void AppController::OnHotkey(int hotkeyId) {
 void AppController::OnTimer(UINT_PTR timerId) {
   if (timerId == kSyncTimerId) {
     tracker_.RefreshNow();
-    if (tracker_.CurrentState().shouldShowOverlay) {
-      overlay_.EnsureTopMostAbove(tracker_.CurrentState().hwnd);
+    const TargetWindowState& st = tracker_.CurrentState();
+    if (st.shouldShowOverlay) {
+      overlay_.EnsureTopMostAbove(st.hwnd, st.foregroundAllowed);
     }
   } else if (timerId == kHitPollTimerId) {
     if (tracker_.CurrentState().shouldShowOverlay) {

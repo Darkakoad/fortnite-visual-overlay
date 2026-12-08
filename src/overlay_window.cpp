@@ -69,11 +69,8 @@ bool OverlayWindow::Create(
   // Initialize layered window alpha attributes cleanly alongside WS_EX_NOREDIRECTIONBITMAP
   SetLayeredWindowAttributes(hwnd_, 0, 255, LWA_ALPHA);
 
-  // Exclude overlay from desktop/DXGI captures so detection sees the real Fortnite frame underneath
-  constexpr DWORD kWdaExcludeFromCapture = 0x00000011;
-  if (!SetWindowDisplayAffinity(hwnd_, kWdaExcludeFromCapture)) {
-    SetWindowDisplayAffinity(hwnd_, WDA_MONITOR);
-  }
+  // Use WDA_NONE so Snipping Tool, PrtScn, Medal, and OBS capture the overlay over Fortnite
+  SetWindowDisplayAffinity(hwnd_, WDA_NONE);
 
   if (trayEnabled_) {
     AddTrayIcon();
@@ -90,7 +87,7 @@ void OverlayWindow::Destroy() {
   }
 }
 
-void OverlayWindow::SyncToRect(const RECT& screenClientRect, bool show) {
+void OverlayWindow::SyncToRect(const RECT& screenClientRect, bool show, bool wantTopMost) {
   if (!hwnd_) return;
 
   const int x = screenClientRect.left;
@@ -121,40 +118,65 @@ void OverlayWindow::SyncToRect(const RECT& screenClientRect, bool show) {
   width_ = w;
   height_ = h;
 
-  if (!visible_) {
-    SetWindowPos(hwnd_, HWND_TOPMOST, x, y, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
-    visible_ = true;
+  const UINT flags = SWP_NOACTIVATE | (visible_ ? 0 : SWP_SHOWWINDOW);
+  if (wantTopMost) {
+    SetWindowPos(hwnd_, HWND_TOPMOST, x, y, w, h, flags);
   } else {
-    SetWindowPos(hwnd_, HWND_TOPMOST, x, y, w, h, SWP_NOACTIVATE);
+    SetWindowPos(hwnd_, HWND_NOTOPMOST, x, y, w, h, flags);
   }
+  visible_ = true;
 }
 
-void OverlayWindow::EnsureTopMostAbove(HWND targetHwnd) noexcept {
+void OverlayWindow::EnsureTopMostAbove(HWND targetHwnd, bool wantTopMost) noexcept {
   if (!hwnd_ || !visible_ || !targetHwnd || !IsWindow(targetHwnd)) return;
 
   const LONG_PTR ex = GetWindowLongPtrW(hwnd_, GWL_EXSTYLE);
-  bool needsTopMost = (ex & WS_EX_TOPMOST) == 0;
-  if (!needsTopMost) {
-    // Walk windows above targetHwnd; if hwnd_ is not found above targetHwnd, re-assert TOPMOST.
-    bool foundAbove = false;
-    HWND cur = GetWindow(targetHwnd, GW_HWNDPREV);
-    int steps = 0;
-    while (cur && steps < 256) {
-      if (cur == hwnd_) {
-        foundAbove = true;
-        break;
+  const bool isTopMost = (ex & WS_EX_TOPMOST) != 0;
+
+  if (wantTopMost) {
+    bool needsTopMost = !isTopMost;
+    if (!needsTopMost) {
+      // Walk windows above targetHwnd; if hwnd_ is not found above targetHwnd, re-assert TOPMOST.
+      bool foundAbove = false;
+      HWND cur = GetWindow(targetHwnd, GW_HWNDPREV);
+      int steps = 0;
+      while (cur && steps < 256) {
+        if (cur == hwnd_) {
+          foundAbove = true;
+          break;
+        }
+        cur = GetWindow(cur, GW_HWNDPREV);
+        ++steps;
       }
-      cur = GetWindow(cur, GW_HWNDPREV);
-      ++steps;
+      if (!foundAbove) {
+        needsTopMost = true;
+      }
     }
-    if (!foundAbove) {
-      needsTopMost = true;
+
+    if (needsTopMost) {
+      SetWindowPos(
+          hwnd_, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
     }
+    return;
   }
 
-  if (needsTopMost) {
+  // Non-topmost mode (Alt + Tab to another app): drop WS_EX_TOPMOST and sit right above targetHwnd
+  if (isTopMost) {
     SetWindowPos(
-        hwnd_, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        hwnd_, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+  }
+
+  HWND aboveTarget = GetWindow(targetHwnd, GW_HWNDPREV);
+  if (aboveTarget == hwnd_) {
+    return;
+  }
+
+  if (aboveTarget && (GetWindowLongPtrW(aboveTarget, GWL_EXSTYLE) & WS_EX_TOPMOST) == 0) {
+    SetWindowPos(
+        hwnd_, aboveTarget, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+  } else {
+    SetWindowPos(
+        hwnd_, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
   }
 }
 

@@ -357,12 +357,20 @@ TargetWindowState WindowTracker::QueryState(HWND targetHwnd) const {
       targetPid,
       overlayHwnd_,
       spec_.explicitHwnd == nullptr);
+  if (!next.foregroundAllowed && fgPid != 0) {
+    const std::wstring fgProc = GetProcessExecutableName(fgPid);
+    if (EqualsIgnoreCase(fgProc, L"ScreenClippingHost.exe") ||
+        EqualsIgnoreCase(fgProc, L"SnippingTool.exe")) {
+      next.foregroundAllowed = true;
+    }
+  }
 
   const int width = next.clientScreenRect.right - next.clientScreenRect.left;
   const int height = next.clientScreenRect.bottom - next.clientScreenRect.top;
 
+  // Keep overlay visible whenever target is valid and not minimized (do not hide on Alt + Tab)
   next.shouldShowOverlay = next.found && next.visible && !next.minimized &&
-                           next.foregroundAllowed && width >= 100 && height >= 100;
+                           width >= 100 && height >= 100;
   return next;
 }
 
