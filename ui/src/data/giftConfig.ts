@@ -7,13 +7,14 @@ import {
 } from '../types/shop';
 
 export const DEFAULT_OVERLAY_LAYOUT: OverlayLayout = {
-  vbucks: { xPct: 55.8, yPct: 4.9, wPct: 5.2, hPct: 2.2 },
+  vbucks: { xPct: 55.8, yPct: 4.9, wPct: 7.2, hPct: 2.2 },
   purchaseBtn: { xPct: 5.5, yPct: 61.5, wPct: 18.5, hPct: 6.2 },
   giftBtn: { xPct: 5.5, yPct: 68.8, wPct: 18.5, hPct: 5.4 },
   typography: {
     iconDiameterPx: 19.5,
     fontSizePx: 16.5,
     iconGapPx: 6.0,
+    coverWidthPx: 115.0,
   },
 };
 

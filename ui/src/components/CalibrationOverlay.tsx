@@ -430,6 +430,21 @@ export const CalibrationOverlay: React.FC<CalibrationOverlayProps> = ({
               className="w-24 accent-[#f7ff19] cursor-pointer"
             />
           </label>
+          <label className="flex items-center gap-2">
+            <span className="text-sky-200 font-semibold whitespace-nowrap">
+              Cover Width ({(layout.typography.coverWidthPx ?? 115).toFixed(0)}px)
+            </span>
+            <input
+              type="range"
+              data-testid="slider-cover-width"
+              min={80}
+              max={150}
+              step={1}
+              value={layout.typography.coverWidthPx ?? 115}
+              onChange={(e) => updateTypo({ coverWidthPx: Number(e.target.value) })}
+              className="w-24 accent-[#f7ff19] cursor-pointer"
+            />
+          </label>
         </div>
       </div>
 

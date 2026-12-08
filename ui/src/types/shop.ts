@@ -25,6 +25,7 @@ export interface VbucksTypography {
   iconDiameterPx: number;
   fontSizePx: number;
   iconGapPx: number;
+  coverWidthPx: number;
 }
 
 export interface OverlayLayout {
@@ -84,8 +85,6 @@ export interface BgPatchMessage {
   h: number;
   top: string;
   bot: string;
-  left?: string;
-  right?: string;
 }
 
 export type HostIncomingMessage =

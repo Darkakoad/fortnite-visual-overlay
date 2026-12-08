@@ -134,10 +134,10 @@ bool AppController::Initialize(HINSTANCE hInstance, const AppOptions& options) {
     OnTargetStateChanged(st);
   });
 
-  // Safety fallback polling timers: 100ms window sync, 25ms hit-test cursor check, 25ms (40 FPS) live V-Bucks patch
+  // Safety fallback polling timers: 100ms window sync, 25ms hit-test cursor check, 16ms (~60 FPS) live V-Bucks patch
   SetTimer(overlay_.Hwnd(), kSyncTimerId, 100, nullptr);
   SetTimer(overlay_.Hwnd(), kHitPollTimerId, 25, nullptr);
-  SetTimer(overlay_.Hwnd(), kBgPatchTimerId, 25, nullptr);
+  SetTimer(overlay_.Hwnd(), kBgPatchTimerId, 16, nullptr);
 
   return true;
 }
@@ -199,8 +199,7 @@ void AppController::SendVbucksBgPatchIfChanged(bool force) {
   lastBgPatchHash_ = patch.hash;
 
   std::string json;
-  json.reserve(patch.topBase64.size() + patch.botBase64.size() +
-               patch.leftBase64.size() + patch.rightBase64.size() + 128);
+  json.reserve(patch.topBase64.size() + patch.botBase64.size() + 96);
   json += R"({"type":"bgPatch","w":)";
   json += std::to_string(patch.width);
   json += R"(,"h":)";
@@ -209,10 +208,6 @@ void AppController::SendVbucksBgPatchIfChanged(bool force) {
   json += patch.topBase64;
   json += R"(","bot":")";
   json += patch.botBase64;
-  json += R"(","left":")";
-  json += patch.leftBase64;
-  json += R"(","right":")";
-  json += patch.rightBase64;
   json += R"("})";
   webview_.PostJson(json);
 }

@@ -97,6 +97,10 @@ bool ParseTypographyObject(
     next.iconGapPx = val;
     any = true;
   }
+  if (FindJsonKeyValuePos(obj, "coverWidthPx", p) && ParseDoubleAt(obj, p, val)) {
+    next.coverWidthPx = val;
+    any = true;
+  }
   if (any) {
     outTypo = ClampTypography(next);
   }
@@ -127,6 +131,7 @@ VbucksTypography ClampTypography(VbucksTypography typo) noexcept {
   typo.iconDiameterPx = std::clamp(typo.iconDiameterPx, 14.0, 34.0);
   typo.fontSizePx = std::clamp(typo.fontSizePx, 12.0, 30.0);
   typo.iconGapPx = std::clamp(typo.iconGapPx, 2.0, 14.0);
+  typo.coverWidthPx = std::clamp(typo.coverWidthPx, 80.0, 150.0);
   return typo;
 }
 
@@ -142,23 +147,23 @@ std::string SerializeLayoutJson(
         "  \"vbucks\": {\"xPct\": %.4f, \"yPct\": %.4f, \"wPct\": %.4f, \"hPct\": %.4f},\n"
         "  \"purchaseBtn\": {\"xPct\": %.4f, \"yPct\": %.4f, \"wPct\": %.4f, \"hPct\": %.4f},\n"
         "  \"giftBtn\": {\"xPct\": %.4f, \"yPct\": %.4f, \"wPct\": %.4f, \"hPct\": %.4f},\n"
-        "  \"typography\": {\"iconDiameterPx\": %.2f, \"fontSizePx\": %.2f, \"iconGapPx\": %.2f}\n"
+        "  \"typography\": {\"iconDiameterPx\": %.2f, \"fontSizePx\": %.2f, \"iconGapPx\": %.2f, \"coverWidthPx\": %.2f}\n"
         "}\n",
         layout.vbucks.xPct, layout.vbucks.yPct, layout.vbucks.wPct, layout.vbucks.hPct,
         layout.purchaseBtn.xPct, layout.purchaseBtn.yPct, layout.purchaseBtn.wPct, layout.purchaseBtn.hPct,
         layout.giftBtn.xPct, layout.giftBtn.yPct, layout.giftBtn.wPct, layout.giftBtn.hPct,
-        layout.typography.iconDiameterPx, layout.typography.fontSizePx, layout.typography.iconGapPx);
+        layout.typography.iconDiameterPx, layout.typography.fontSizePx, layout.typography.iconGapPx, layout.typography.coverWidthPx);
   } else {
     std::snprintf(
         buf,
         sizeof(buf),
-        R"({"type":"%.*s","layout":{"vbucks":{"xPct":%.4f,"yPct":%.4f,"wPct":%.4f,"hPct":%.4f},"purchaseBtn":{"xPct":%.4f,"yPct":%.4f,"wPct":%.4f,"hPct":%.4f},"giftBtn":{"xPct":%.4f,"yPct":%.4f,"wPct":%.4f,"hPct":%.4f},"typography":{"iconDiameterPx":%.2f,"fontSizePx":%.2f,"iconGapPx":%.2f}}})",
+        R"({"type":"%.*s","layout":{"vbucks":{"xPct":%.4f,"yPct":%.4f,"wPct":%.4f,"hPct":%.4f},"purchaseBtn":{"xPct":%.4f,"yPct":%.4f,"wPct":%.4f,"hPct":%.4f},"giftBtn":{"xPct":%.4f,"yPct":%.4f,"wPct":%.4f,"hPct":%.4f},"typography":{"iconDiameterPx":%.2f,"fontSizePx":%.2f,"iconGapPx":%.2f,"coverWidthPx":%.2f}}})",
         static_cast<int>(messageType.size()),
         messageType.data(),
         layout.vbucks.xPct, layout.vbucks.yPct, layout.vbucks.wPct, layout.vbucks.hPct,
         layout.purchaseBtn.xPct, layout.purchaseBtn.yPct, layout.purchaseBtn.wPct, layout.purchaseBtn.hPct,
         layout.giftBtn.xPct, layout.giftBtn.yPct, layout.giftBtn.wPct, layout.giftBtn.hPct,
-        layout.typography.iconDiameterPx, layout.typography.fontSizePx, layout.typography.iconGapPx);
+        layout.typography.iconDiameterPx, layout.typography.fontSizePx, layout.typography.iconGapPx, layout.typography.coverWidthPx);
   }
   return std::string(buf);
 }
