@@ -3,16 +3,6 @@
 @import '@fontsource/barlow-condensed/900.css';
 @import '@fontsource/montserrat/800.css';
 
-@font-face {
-  font-family: 'Burbank Small Black';
-  src: local('Burbank Small Black'),
-       local('BurbankSmall-Black'),
-       url('https://assets.local/BurbankSmall-Black.otf') format('opentype'),
-       url('https://assets.local/BurbankSmall-Black.ttf') format('truetype');
-  font-weight: 900;
-  font-style: normal;
-}
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -20,7 +10,7 @@
 :root {
   --fn-font-display: 'Burbank Big Condensed', 'Barlow Condensed', 'Oswald', 'Bahnschrift', 'Impact', sans-serif;
   --fn-font-ui: 'Barlow Condensed', 'Oswald', 'Segoe UI', 'Bahnschrift', sans-serif;
-  --fn-font-hud: 'Burbank Small Black', 'Montserrat', 'Plus Jakarta Sans', 'Inter', sans-serif;
+  --fn-font-hud: 'BurbankActive', 'Montserrat', 'Plus Jakarta Sans', 'Inter', sans-serif;
   --fn-yellow: #f7ff19;
   --fn-yellow-hover: #ffff5e;
   --fn-dark-pill: rgba(8, 14, 28, 0.88);

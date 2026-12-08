@@ -174,7 +174,7 @@ export const PurchaseModal: React.FC<PurchaseModalProps> = ({
                 </div>
                 <h1
                   data-testid="purchase-item-name"
-                  className="fn-display text-4xl font-black tracking-wide leading-none text-white"
+                  className="fn-display fortnite-hud-text text-4xl font-black tracking-wide leading-none text-white"
                 >
                   {item.name}
                 </h1>
@@ -185,7 +185,7 @@ export const PurchaseModal: React.FC<PurchaseModalProps> = ({
               <VBucksIcon size={30} />
               <span
                 data-testid="purchase-item-price"
-                className="fn-display text-4xl font-black tracking-wide text-white"
+                className="fn-display fortnite-hud-text text-4xl font-black tracking-wide text-white"
               >
                 {item.price.toLocaleString('en-US')}
               </span>
@@ -218,7 +218,7 @@ export const PurchaseModal: React.FC<PurchaseModalProps> = ({
               >
                 <span className="flex items-center gap-2.5">
                   <GiftBoxSvgIcon size={20} />
-                  <span className="fn-display text-[21px] font-extrabold tracking-wider">
+                  <span className="fn-display fortnite-hud-text text-[21px] font-extrabold tracking-wider">
                     BUY AS A GIFT
                   </span>
                 </span>

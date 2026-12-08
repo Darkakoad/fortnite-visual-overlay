@@ -481,7 +481,7 @@ export const GiftingModal: React.FC<GiftingModalProps> = ({
                 </div>
               </motion.div>
 
-              <div className="fn-display text-2xl font-black tracking-widest text-yellow-200 mt-4">
+              <div className="fn-display fortnite-hud-text text-2xl font-black tracking-widest text-yellow-200 mt-4">
                 {animStage === 'lid_snap'
                   ? 'PACKAGING GIFT...'
                   : animStage === 'ribbon_tie'
@@ -506,7 +506,7 @@ export const GiftingModal: React.FC<GiftingModalProps> = ({
                 <CosmeticArt item={item} />
               </div>
 
-              <h2 className="fn-display text-5xl font-black tracking-wider text-[#f7ff19] drop-shadow">
+              <h2 className="fn-display fortnite-hud-text text-5xl font-black tracking-wider text-[#f7ff19] drop-shadow">
                 GIFT SENT!
               </h2>
 
@@ -529,7 +529,7 @@ export const GiftingModal: React.FC<GiftingModalProps> = ({
                 onClick={onClose}
                 className="fn-skew-btn mt-6 px-10 h-[50px] rounded-md bg-[#f7ff19] hover:bg-[#ffff5e] text-slate-950 border-2 border-white/85 font-black cursor-pointer transition"
               >
-                <span className="fn-display text-2xl tracking-wider">CONTINUE</span>
+                <span className="fn-display fortnite-hud-text text-2xl tracking-wider">CONTINUE</span>
               </button>
             </motion.div>
           )}

@@ -1,8 +1,15 @@
 #include "webview_host.hpp"
 
+#include <ShlObj.h>
 #include <Shlwapi.h>
+#include <wincrypt.h>
 #include <windowsx.h>
 #include <wrl/event.h>
+
+#include <algorithm>
+#include <cwctype>
+#include <filesystem>
+#include <fstream>
 
 #include "resource.h"
 
@@ -25,6 +32,77 @@ std::wstring ResolveExecutableDirectory() {
   }
   path.resize(slash);
   return path;
+}
+
+std::wstring ToLowerWide(std::wstring_view s) {
+  std::wstring out(s);
+  for (wchar_t& ch : out) {
+    ch = static_cast<wchar_t>(std::towlower(ch));
+  }
+  return out;
+}
+
+int ScoreBurbankFontCandidate(std::wstring_view lowerName, std::wstring_view lowerExt) noexcept {
+  if (lowerExt != L".otf" && lowerExt != L".ttf") {
+    return -1;
+  }
+  if (lowerName.find(L"burbank") == std::wstring_view::npos) {
+    return -1;
+  }
+  int score = 10;
+  if (lowerName.find(L"burbanksmall-black") != std::wstring_view::npos ||
+      lowerName.find(L"burbank small black") != std::wstring_view::npos) {
+    score = 100;
+  } else if (lowerName.find(L"burbanksmall") != std::wstring_view::npos ||
+             lowerName.find(L"burbank small") != std::wstring_view::npos) {
+    score = 60;
+  } else if (lowerName.find(L"black") != std::wstring_view::npos) {
+    score = 40;
+  }
+  if (lowerExt == L".otf") {
+    score += 1;
+  }
+  return score;
+}
+
+std::vector<std::wstring> DefaultFontSearchDirectories() {
+  std::vector<std::wstring> dirs;
+  const std::wstring exeDir = ResolveExecutableDirectory();
+  if (!exeDir.empty()) {
+    dirs.push_back(exeDir);
+  }
+  PWSTR localAppData = nullptr;
+  if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &localAppData)) && localAppData) {
+    dirs.push_back(std::wstring(localAppData) + L"\\Microsoft\\Windows\\Fonts");
+    CoTaskMemFree(localAppData);
+  }
+  dirs.push_back(L"C:\\Windows\\Fonts");
+  return dirs;
+}
+
+std::string EncodeBase64Crypt(const std::vector<uint8_t>& bytes) {
+  if (bytes.empty()) return {};
+  DWORD wideLen = 0;
+  constexpr DWORD kFlags = CRYPT_STRING_BASE64 | CRYPT_STRING_NOCRLF;
+  if (!CryptBinaryToStringW(
+          bytes.data(), static_cast<DWORD>(bytes.size()), kFlags, nullptr, &wideLen) ||
+      wideLen == 0) {
+    return {};
+  }
+  std::wstring wideB64(wideLen, L'\0');
+  if (!CryptBinaryToStringW(
+          bytes.data(), static_cast<DWORD>(bytes.size()), kFlags, wideB64.data(), &wideLen)) {
+    return {};
+  }
+  while (!wideB64.empty() && wideB64.back() == L'\0') {
+    wideB64.pop_back();
+  }
+  std::string out;
+  out.reserve(wideB64.size());
+  for (wchar_t wc : wideB64) {
+    out.push_back(static_cast<char>(wc & 0x7F));
+  }
+  return out;
 }
 
 std::wstring Utf8ToWide(std::string_view utf8) {
@@ -73,6 +151,96 @@ COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS MakeVirtualKeys(WPARAM wParam) noexcept {
 }
 
 }  // namespace
+
+bool LoadBurbankFontDataUri(
+    EmbeddedFontAsset& outAsset,
+    const std::vector<std::wstring>& searchDirsOverride) {
+  outAsset = EmbeddedFontAsset{};
+  const std::vector<std::wstring> dirs =
+      searchDirsOverride.empty() ? DefaultFontSearchDirectories() : searchDirsOverride;
+
+  std::filesystem::path bestPath;
+  std::string bestFormat;
+  std::string bestMime;
+
+  for (const std::wstring& dir : dirs) {
+    std::error_code ec;
+    if (dir.empty() || !std::filesystem::exists(dir, ec) || !std::filesystem::is_directory(dir, ec)) {
+      continue;
+    }
+
+    int bestScore = -1;
+    for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
+      if (ec) break;
+      if (!entry.is_regular_file(ec)) continue;
+      const auto& p = entry.path();
+      const std::wstring lowerName = ToLowerWide(p.filename().wstring());
+      const std::wstring lowerExt = ToLowerWide(p.extension().wstring());
+      const int score = ScoreBurbankFontCandidate(lowerName, lowerExt);
+      if (score > bestScore) {
+        bestScore = score;
+        bestPath = p;
+        if (lowerExt == L".otf") {
+          bestFormat = "opentype";
+          bestMime = "font/otf";
+        } else {
+          bestFormat = "truetype";
+          bestMime = "font/ttf";
+        }
+      }
+    }
+    if (bestScore >= 0) {
+      break;
+    }
+  }
+
+  if (bestPath.empty()) {
+    return false;
+  }
+
+  std::ifstream file(bestPath, std::ios::binary | std::ios::ate);
+  if (!file.is_open()) {
+    return false;
+  }
+  const std::streamsize size = file.tellg();
+  if (size <= 0 || size > 32 * 1024 * 1024) {
+    return false;
+  }
+  std::vector<uint8_t> bytes(static_cast<size_t>(size));
+  file.seekg(0, std::ios::beg);
+  if (!file.read(reinterpret_cast<char*>(bytes.data()), size)) {
+    return false;
+  }
+
+  const std::string b64 = EncodeBase64Crypt(bytes);
+  if (b64.empty()) {
+    return false;
+  }
+
+  outAsset.filePath = bestPath.wstring();
+  outAsset.format = bestFormat;
+  outAsset.dataUri = "data:" + bestMime + ";base64," + b64;
+  return true;
+}
+
+std::wstring BuildBurbankFontInjectionScript(const EmbeddedFontAsset& asset) {
+  if (asset.dataUri.empty() || asset.format.empty()) {
+    return {};
+  }
+  std::string js;
+  js.reserve(asset.dataUri.size() + 512);
+  js += "(function(){var css=\"@font-face { font-family: 'BurbankActive'; src: url('";
+  js += asset.dataUri;
+  js += "') format('";
+  js += asset.format;
+  js += "'); font-weight: 100 900; font-style: normal; } ";
+  js += ".vbucks-amount, .purchase-btn-label, .fortnite-hud-text { font-family: 'BurbankActive', sans-serif !important; font-weight: 900 !important; }\";";
+  js += "function apply(){if(document.getElementById('fn-burbank-font-style'))return;";
+  js += "var p=document.head||document.documentElement;if(!p)return;";
+  js += "var s=document.createElement('style');s.id='fn-burbank-font-style';s.textContent=css;p.appendChild(s);}";
+  js += "if(document.head||document.documentElement){apply();}else{document.addEventListener('DOMContentLoaded',apply,{once:true});}})();";
+  return Utf8ToWide(js);
+}
 
 WebViewHost::~WebViewHost() {
   if (alive_) {
@@ -289,15 +457,12 @@ void WebViewHost::ConfigureWebView() {
           .Get(),
       &webMessageToken_);
 
-  // Map local application directory to https://assets.local/ for optional Burbank font files
-  const std::wstring appDir = ResolveExecutableDirectory();
-  if (!appDir.empty()) {
-    ComPtr<ICoreWebView2_3> webview3;
-    if (SUCCEEDED(webview_.As(&webview3)) && webview3) {
-      webview3->SetVirtualHostNameToFolderMapping(
-          L"assets.local",
-          appDir.c_str(),
-          COREWEBVIEW2_HOST_RESOURCE_ACCESS_KIND_ALLOW);
+  // Auto-locate & Base64-embed local/Windows Burbank font directly via document-created script
+  EmbeddedFontAsset fontAsset;
+  if (LoadBurbankFontDataUri(fontAsset)) {
+    const std::wstring fontScript = BuildBurbankFontInjectionScript(fontAsset);
+    if (!fontScript.empty()) {
+      webview_->AddScriptToExecuteOnDocumentCreated(fontScript.c_str(), nullptr);
     }
   }
 

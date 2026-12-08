@@ -303,12 +303,12 @@ export const VBucksBadge: React.FC<VBucksBadgeProps> = ({
           />
         </div>
 
-        {/* Burbank Small Black Digits */}
+        {/* BurbankActive Digits */}
         <span
           data-testid="vbucks-amount"
-          className="relative z-10 inline-block whitespace-nowrap"
+          className="vbucks-amount relative z-10 inline-block whitespace-nowrap"
           style={{
-            fontFamily: "'Burbank Small Black', 'Montserrat', 'Plus Jakarta Sans', 'Inter', sans-serif",
+            fontFamily: "'BurbankActive', 'Montserrat', 'Plus Jakarta Sans', 'Inter', sans-serif",
             fontSize: fontVh,
             fontWeight: 900,
             letterSpacing: '0.02em',

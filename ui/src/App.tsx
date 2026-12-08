@@ -407,7 +407,7 @@ export const App: React.FC = () => {
             data-testid="real-purchase-hitbox"
             aria-label="Purchase Item"
             onClick={() => triggerAction('purchase')}
-            className="pointer-events-auto"
+            className={`pointer-events-auto ${showPurchaseCap ? 'purchase-btn-label' : ''}`}
             style={{
               position: 'fixed',
               left: `${activePurchaseRect.xPct}%`,
@@ -416,7 +416,7 @@ export const App: React.FC = () => {
               height: `${activePurchaseRect.hPct}%`,
               background: showPurchaseCap ? '#F7FF19' : 'transparent',
               color: '#0b101d',
-              fontFamily: "'Burbank Small Black', 'Montserrat', sans-serif",
+              fontFamily: "'BurbankActive', 'Montserrat', sans-serif",
               fontWeight: 900,
               fontSize: '1.85vh',
               letterSpacing: '0.04em',
@@ -430,7 +430,11 @@ export const App: React.FC = () => {
               zIndex: 82,
             }}
           >
-            {showPurchaseCap && <span data-testid="visual-purchase-cap">PURCHASE</span>}
+            {showPurchaseCap && (
+              <span data-testid="visual-purchase-cap" className="purchase-btn-label">
+                PURCHASE
+              </span>
+            )}
           </button>
           <button
             ref={giftHitboxRef}

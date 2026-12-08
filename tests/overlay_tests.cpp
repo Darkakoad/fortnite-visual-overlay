@@ -7,6 +7,8 @@
 #include <cassert>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
+#include <fstream>
 #include <string>
 #include <thread>
 #include <vector>
@@ -18,6 +20,7 @@
 #include "../src/layout_store.hpp"
 #include "../src/overlay_window.hpp"
 #include "../src/screen_ocr.hpp"
+#include "../src/webview_host.hpp"
 #include "../src/window_tracker.hpp"
 
 namespace {
@@ -34,6 +37,57 @@ int gFailed = 0;
       ++gPassed;                                                                     \
     }                                                                                \
   } while (0)
+
+void TestBurbankFontDiscoveryAndBase64Embedding() {
+  namespace fs = std::filesystem;
+  wchar_t tempBase[MAX_PATH]{};
+  GetTempPathW(static_cast<DWORD>(std::size(tempBase)), tempBase);
+  const fs::path root = fs::path(tempBase) / L"FortniteBurbankFontTest";
+  std::error_code ec;
+  fs::remove_all(root, ec);
+
+  const fs::path dir1 = root / L"exe_dir";
+  const fs::path dir2 = root / L"local_fonts";
+  const fs::path dir3 = root / L"win_fonts";
+  fs::create_directories(dir1, ec);
+  fs::create_directories(dir2, ec);
+  fs::create_directories(dir3, ec);
+
+  auto writeBytes = [](const fs::path& p, const std::string& content) {
+    std::ofstream f(p, std::ios::binary);
+    f.write(content.data(), static_cast<std::streamsize>(content.size()));
+  };
+
+  // dir2 has a lower-priority Burbank font and BurbankSmall-Black.ttf; dir3 has another Burbank font
+  writeBytes(dir2 / L"BurbankBigCondensed-Bold.otf", "BIGDATA");
+  writeBytes(dir2 / L"BurbankSmall-Black.ttf", "SMALLTTF");
+  writeBytes(dir3 / L"BurbankSmall-Black.otf", "SYSOTF");
+
+  fn_overlay::EmbeddedFontAsset asset{};
+  CHECK(fn_overlay::LoadBurbankFontDataUri(
+            asset, {dir1.wstring(), dir2.wstring(), dir3.wstring()}) == true);
+  CHECK(asset.format == "truetype");
+  CHECK(asset.filePath.find(L"BurbankSmall-Black.ttf") != std::wstring::npos);
+  CHECK(asset.dataUri == "data:font/ttf;base64,U01BTExUVEY=");
+
+  // dir1 (.exe directory) takes top precedence when it contains a Burbank .otf
+  writeBytes(dir1 / L"BurbankSmall-Black.otf", "OTF1");
+  CHECK(fn_overlay::LoadBurbankFontDataUri(
+            asset, {dir1.wstring(), dir2.wstring(), dir3.wstring()}) == true);
+  CHECK(asset.format == "opentype");
+  CHECK(asset.dataUri == "data:font/otf;base64,T1RGMQ==");
+
+  const std::wstring script = fn_overlay::BuildBurbankFontInjectionScript(asset);
+  CHECK(script.find(L"@font-face") != std::wstring::npos);
+  CHECK(script.find(L"BurbankActive") != std::wstring::npos);
+  CHECK(script.find(L"data:font/otf;base64,T1RGMQ==") != std::wstring::npos);
+  CHECK(script.find(L".vbucks-amount") != std::wstring::npos);
+  CHECK(script.find(L".purchase-btn-label") != std::wstring::npos);
+  CHECK(script.find(L".fortnite-hud-text") != std::wstring::npos);
+  CHECK(script.find(L"!important") != std::wstring::npos);
+
+  fs::remove_all(root, ec);
+}
 
 void TestHitTestPassiveAndModalModes() {
   fn_overlay::HitRegionState state{};
@@ -971,6 +1025,7 @@ int main() {
   SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
   CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
 
+  TestBurbankFontDiscoveryAndBase64Embedding();
   TestHitTestPassiveAndModalModes();
   TestHitTestFractionalDpiScalingAndJsonParsing();
   TestLayoutStoreAndOcrParsing();

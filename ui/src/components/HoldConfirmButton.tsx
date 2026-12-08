@@ -220,7 +220,7 @@ export const HoldConfirmButton: React.FC<HoldConfirmButtonProps> = ({
               HOLD
             </span>
           )}
-          <span className="fn-display text-[24px] font-black tracking-wide leading-none">
+          <span className="fn-display fortnite-hud-text text-[24px] font-black tracking-wide leading-none">
             {label}
           </span>
         </div>

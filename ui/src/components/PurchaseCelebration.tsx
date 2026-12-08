@@ -86,7 +86,7 @@ export const PurchaseCelebration: React.FC<PurchaseCelebrationProps> = ({ item, 
           <Sparkles size={14} />
           PURCHASED!
         </div>
-        <h2 className="fn-display text-6xl font-black tracking-wider text-white drop-shadow-[0_6px_22px_rgba(0,0,0,0.85)]">
+        <h2 className="fn-display fortnite-hud-text text-6xl font-black tracking-wider text-white drop-shadow-[0_6px_22px_rgba(0,0,0,0.85)]">
           ITEM ACQUIRED
         </h2>
       </motion.div>
@@ -118,7 +118,7 @@ export const PurchaseCelebration: React.FC<PurchaseCelebrationProps> = ({ item, 
             borderTop: '3px solid var(--rarity-bar)',
           }}
         >
-          <div className="fn-display text-2xl font-black tracking-wide leading-tight">
+          <div className="fn-display fortnite-hud-text text-2xl font-black tracking-wide leading-tight">
             {item.name}
           </div>
           <div className="text-xs uppercase tracking-widest text-sky-200/90 mt-0.5">
@@ -140,7 +140,7 @@ export const PurchaseCelebration: React.FC<PurchaseCelebrationProps> = ({ item, 
           onClick={onClaim}
           className="fn-skew-btn px-10 h-[52px] rounded-md bg-[#f7ff19] hover:bg-[#ffff5e] text-slate-950 border-2 border-white/85 font-black shadow-[0_8px_28px_rgba(247,255,25,0.45)] cursor-pointer transition"
         >
-          <span className="fn-display text-2xl tracking-wider">CLAIM</span>
+          <span className="fn-display fortnite-hud-text text-2xl tracking-wider">CLAIM</span>
         </button>
         <button
           type="button"
@@ -148,7 +148,7 @@ export const PurchaseCelebration: React.FC<PurchaseCelebrationProps> = ({ item, 
           onClick={onClaim}
           className="fn-skew-btn px-8 h-[52px] rounded-md bg-white/15 hover:bg-white/25 text-white border-2 border-white/50 font-black cursor-pointer transition"
         >
-          <span className="fn-display text-2xl tracking-wider">EQUIP</span>
+          <span className="fn-display fortnite-hud-text text-2xl tracking-wider">EQUIP</span>
         </button>
       </motion.div>
     </motion.div>

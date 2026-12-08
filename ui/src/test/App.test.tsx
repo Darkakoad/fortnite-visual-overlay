@@ -25,7 +25,7 @@ describe('Fortnite Infinite Visual Overlay UI', () => {
     vi.unstubAllGlobals();
   });
 
-  it('starts in transparent passive mode with bare V-Bucks HUD at 55.8%, 4.9% and Burbank Small Black styling', () => {
+  it('starts in transparent passive mode with bare V-Bucks HUD at 55.8%, 4.9% and BurbankActive styling', () => {
     render(<App />);
     const badge = screen.getByTestId('vbucks-badge');
     expect(badge).toBeInTheDocument();
@@ -50,13 +50,14 @@ describe('Fortnite Infinite Visual Overlay UI', () => {
     expect(screen.getByTestId('vbucks-bg-patch').style.filter).toBe('');
 
     const amount = screen.getByTestId('vbucks-amount');
+    expect(amount).toHaveClass('vbucks-amount');
     expect(amount).toHaveStyle({
       fontSize: '1.53vh',
       fontWeight: '900',
       letterSpacing: '0.02em',
       lineHeight: '1',
     });
-    expect(amount.style.fontFamily).toContain('Burbank Small Black');
+    expect(amount.style.fontFamily).toContain('BurbankActive');
     expect(amount.style.transform).toBe('');
     expect(amount).toHaveTextContent('1,250');
 
@@ -356,8 +357,9 @@ describe('Fortnite Infinite Visual Overlay UI', () => {
     // 2. Add +1,000 V-Bucks (1,250 -> 2,250 >= 1,500) -> yellow #F7FF19 PURCHASE cap appears
     fireEvent.keyDown(window, { code: 'NumpadAdd', key: '+' });
     expect(screen.getByTestId('visual-purchase-cap')).toHaveTextContent('PURCHASE');
+    expect(screen.getByTestId('visual-purchase-cap')).toHaveClass('purchase-btn-label');
     expect(purchaseBtn.style.background).toBe('rgb(247, 255, 25)');
-    expect(purchaseBtn.style.fontFamily).toContain('Burbank Small Black');
+    expect(purchaseBtn.style.fontFamily).toContain('BurbankActive');
 
     // 3. Switch to Bundle (y: 84.3%, price 2,800 > 2,250 -> cap hides again and hitboxes shift to 84.3%)
     await act(async () => {

@@ -8,10 +8,23 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "WebView2.h"
 
 namespace fn_overlay {
+
+struct EmbeddedFontAsset {
+  std::wstring filePath;
+  std::string format;
+  std::string dataUri;
+};
+
+bool LoadBurbankFontDataUri(
+    EmbeddedFontAsset& outAsset,
+    const std::vector<std::wstring>& searchDirsOverride = {});
+
+std::wstring BuildBurbankFontInjectionScript(const EmbeddedFontAsset& asset);
 
 class WebViewHost {
  public:
