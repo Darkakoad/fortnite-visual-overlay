@@ -503,6 +503,43 @@ bool IsUiNoiseLine(std::string_view upper) {
   return false;
 }
 
+std::string Base64Encode(const std::vector<uint8_t>& data) {
+  static constexpr char kTable[] =
+      "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  std::string out;
+  out.reserve(((data.size() + 2) / 3) * 4);
+  for (size_t i = 0; i < data.size(); i += 3) {
+    const uint32_t b0 = data[i];
+    const uint32_t b1 = (i + 1 < data.size()) ? data[i + 1] : 0;
+    const uint32_t b2 = (i + 2 < data.size()) ? data[i + 2] : 0;
+    const uint32_t triple = (b0 << 16) | (b1 << 8) | b2;
+    out.push_back(kTable[(triple >> 18) & 0x3F]);
+    out.push_back(kTable[(triple >> 12) & 0x3F]);
+    out.push_back((i + 1 < data.size()) ? kTable[(triple >> 6) & 0x3F] : '=');
+    out.push_back((i + 2 < data.size()) ? kTable[triple & 0x3F] : '=');
+  }
+  return out;
+}
+
+uint64_t HashStripBytes(
+    int w,
+    int h,
+    const std::vector<uint8_t>& topRgb,
+    const std::vector<uint8_t>& botRgb) noexcept {
+  uint64_t hash = 14695981039346656037ULL;
+  auto mix = [&hash](uint8_t b) {
+    hash ^= b;
+    hash *= 1099511628211ULL;
+  };
+  mix(static_cast<uint8_t>(w & 0xFF));
+  mix(static_cast<uint8_t>((w >> 8) & 0xFF));
+  mix(static_cast<uint8_t>(h & 0xFF));
+  mix(static_cast<uint8_t>((h >> 8) & 0xFF));
+  for (uint8_t b : topRgb) mix(b);
+  for (uint8_t b : botRgb) mix(b);
+  return hash;
+}
+
 }  // namespace
 
 ShopOcrResult ParseShopOcrLines(const std::vector<OcrLineCandidate>& lines) {
@@ -628,6 +665,100 @@ ShopOcrResult RecognizeShopItemFromFrame(
   }
 
   return finalRes;
+}
+
+bool CaptureVbucksBgStrip(
+    HWND targetHwnd,
+    const RECT& clientScreenRect,
+    const RECT& textClientRect,
+    BgStripPatch& outPatch) {
+  const int clientW = clientScreenRect.right - clientScreenRect.left;
+  const int clientH = clientScreenRect.bottom - clientScreenRect.top;
+  if (clientW <= 0 || clientH <= 0) return false;
+
+  const int x0 = std::clamp(static_cast<int>(textClientRect.left) - 4, 0, clientW - 1);
+  const int x1 = std::clamp(static_cast<int>(textClientRect.right) + 4, x0 + 1, clientW);
+  const int patchW = x1 - x0;
+  const int patchH = std::max(8, static_cast<int>(textClientRect.bottom - textClientRect.top));
+
+  constexpr int kGapPx = 3;
+  constexpr int kStripH = 8;
+  const int capTop = std::clamp(static_cast<int>(textClientRect.top) - kGapPx - kStripH, 0, clientH - 1);
+  const int capBot = std::clamp(static_cast<int>(textClientRect.bottom) + kGapPx + kStripH, capTop + 1, clientH);
+  const int capH = capBot - capTop;
+  if (patchW < 4 || capH < 4) return false;
+
+  const RECT screenStripRc{
+      clientScreenRect.left + x0,
+      clientScreenRect.top + capTop,
+      clientScreenRect.left + x1,
+      clientScreenRect.top + capBot};
+
+  CapturedFrame cap;
+  bool captured = CaptureViaDesktopBitBlt(screenStripRc, cap);
+  if (!captured && GetForegroundWindow() == nullptr) {
+    // Headless test fallback: capture client window via PrintWindow and slice the strip
+    CapturedFrame full;
+    if (CaptureViaPrintWindow(targetHwnd, full) &&
+        full.width >= x1 && full.height >= capBot) {
+      cap.width = patchW;
+      cap.height = capH;
+      cap.bgra.resize(static_cast<size_t>(patchW) * capH * 4);
+      for (int y = 0; y < capH; ++y) {
+        const uint8_t* src = full.bgra.data() +
+                             (static_cast<size_t>(capTop + y) * full.width + x0) * 4;
+        uint8_t* dst = cap.bgra.data() + static_cast<size_t>(y) * patchW * 4;
+        std::memcpy(dst, src, static_cast<size_t>(patchW) * 4);
+      }
+      captured = true;
+    }
+  }
+  if (!captured || cap.width != patchW || cap.height != capH) {
+    return false;
+  }
+
+  const int topStart = 0;
+  const int topEnd = std::clamp(static_cast<int>(textClientRect.top) - kGapPx - capTop, 1, capH);
+  const int botStart = std::clamp(static_cast<int>(textClientRect.bottom) + kGapPx - capTop, 0, capH - 1);
+  const int botEnd = capH;
+
+  auto sampleRowAverage = [&](int yStart, int yEnd) {
+    std::vector<uint8_t> raw(static_cast<size_t>(patchW) * 3, 0);
+    const int count = std::max(1, yEnd - yStart);
+    for (int x = 0; x < patchW; ++x) {
+      int sumR = 0, sumG = 0, sumB = 0;
+      for (int y = yStart; y < yEnd; ++y) {
+        const size_t idx = (static_cast<size_t>(y) * patchW + x) * 4;
+        sumB += cap.bgra[idx + 0];
+        sumG += cap.bgra[idx + 1];
+        sumR += cap.bgra[idx + 2];
+      }
+      raw[static_cast<size_t>(x) * 3 + 0] = static_cast<uint8_t>(sumR / count);
+      raw[static_cast<size_t>(x) * 3 + 1] = static_cast<uint8_t>(sumG / count);
+      raw[static_cast<size_t>(x) * 3 + 2] = static_cast<uint8_t>(sumB / count);
+    }
+    // 3-tap horizontal smoothing to prevent vertical streaks from 1px sparks
+    std::vector<uint8_t> smooth(raw.size());
+    for (int x = 0; x < patchW; ++x) {
+      const int xl = std::max(0, x - 1);
+      const int xr = std::min(patchW - 1, x + 1);
+      for (int c = 0; c < 3; ++c) {
+        const int v = (raw[xl * 3 + c] + 2 * raw[x * 3 + c] + raw[xr * 3 + c]) / 4;
+        smooth[static_cast<size_t>(x) * 3 + c] = static_cast<uint8_t>(v);
+      }
+    }
+    return smooth;
+  };
+
+  const std::vector<uint8_t> topRgb = sampleRowAverage(topStart, topEnd);
+  const std::vector<uint8_t> botRgb = sampleRowAverage(botStart, botEnd);
+
+  outPatch.width = patchW;
+  outPatch.height = patchH;
+  outPatch.hash = HashStripBytes(patchW, patchH, topRgb, botRgb);
+  outPatch.topBase64 = Base64Encode(topRgb);
+  outPatch.botBase64 = Base64Encode(botRgb);
+  return true;
 }
 
 }  // namespace fn_overlay

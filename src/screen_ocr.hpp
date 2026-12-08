@@ -29,6 +29,14 @@ struct ShopOcrResult {
   bool usedOcr = false;
 };
 
+struct BgStripPatch {
+  int width = 0;
+  int height = 0;
+  std::string topBase64;
+  std::string botBase64;
+  uint64_t hash = 0;
+};
+
 // Pure parser for OCR lines extracted from Fortnite's Item Shop screen.
 ShopOcrResult ParseShopOcrLines(const std::vector<OcrLineCandidate>& lines);
 
@@ -38,6 +46,14 @@ bool CaptureTargetClientBgra(
     HWND targetHwnd,
     const RECT& clientScreenRect,
     CapturedFrame& outFrame);
+
+// Captures an 8px strip immediately above and 8px strip immediately below textClientRect
+// for seamless live background patching over Fortnite's "V-BUCKS" label.
+bool CaptureVbucksBgStrip(
+    HWND targetHwnd,
+    const RECT& clientScreenRect,
+    const RECT& textClientRect,
+    BgStripPatch& outPatch);
 
 // Runs Windows.Media.Ocr (designed to be invoked from an MTA worker thread or initializes WinRT MTA).
 ShopOcrResult RecognizeShopItemFromFrame(

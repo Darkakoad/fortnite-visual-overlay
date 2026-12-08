@@ -30,6 +30,7 @@ struct HitRegionState {
   int hostClientHeight = 1080;
 
   HitRect vbucks{};
+  HitRect vbucksText{};
   HitRect purchaseBtn{};
   HitRect giftBtn{};
   HitRect drawer{};

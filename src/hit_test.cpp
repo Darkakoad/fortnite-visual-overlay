@@ -194,9 +194,12 @@ bool ParseHitRectsJson(std::string_view json, HitRegionState& inOutState) noexce
     inOutState.interceptShopButtons = intercept;
   }
 
-  HitRect vb, pb, gb, dr, ts;
+  HitRect vb, vt, pb, gb, dr, ts;
   if (ParseHitRectObject(json, "vbucks", vb)) {
     inOutState.vbucks = vb;
+  }
+  if (ParseHitRectObject(json, "vbucksText", vt)) {
+    inOutState.vbucksText = vt;
   }
   if (ParseHitRectObject(json, "purchaseBtn", pb)) {
     inOutState.purchaseBtn = pb;

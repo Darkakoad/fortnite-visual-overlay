@@ -371,6 +371,20 @@ void TestLayoutStoreAndOcrParsing() {
     CHECK(liveOcr.itemName.find("OMEGA") != std::string::npos);
     CHECK(liveOcr.price == 1500);
   }
+
+  // Live background strip capture above and below the V-Bucks text region
+  const RECT textRc{
+      static_cast<LONG>(1280 * 0.878),
+      static_cast<LONG>(720 * 0.036),
+      static_cast<LONG>(1280 * 0.925),
+      static_cast<LONG>(720 * 0.068)};
+  fn_overlay::BgStripPatch strip;
+  CHECK(fn_overlay::CaptureVbucksBgStrip(
+      demo.Hwnd(), RECT{tl.x, tl.y, br.x, br.y}, textRc, strip) == true);
+  CHECK(strip.width > 20);
+  CHECK(strip.height > 10);
+  CHECK(!strip.topBase64.empty() && !strip.botBase64.empty());
+  CHECK(strip.hash != 0);
   demo.Destroy();
 }
 
@@ -547,6 +561,7 @@ void TestLiveWin32OverlayAttachmentAndTransparency() {
   for (int i = 0; i < 80; ++i) {
     PumpMessagesFor(100);
     if (controller.IsUiReady() && controller.CurrentHitState().vbucks.valid &&
+        controller.CurrentHitState().vbucksText.valid &&
         controller.CurrentHitState().purchaseBtn.valid &&
         controller.CurrentHitState().giftBtn.valid) {
       break;
@@ -557,6 +572,7 @@ void TestLiveWin32OverlayAttachmentAndTransparency() {
   CHECK(overlayHwnd != nullptr);
   CHECK(controller.IsUiReady() == true);
   CHECK(controller.CurrentHitState().vbucks.valid == true);
+  CHECK(controller.CurrentHitState().vbucksText.valid == true);
   CHECK(controller.CurrentHitState().purchaseBtn.valid == true);
   CHECK(controller.CurrentHitState().giftBtn.valid == true);
   CHECK(IsWindowVisible(overlayHwnd) != FALSE);
@@ -739,14 +755,19 @@ void TestLiveWin32OverlayAttachmentAndTransparency() {
     const size_t centerIdx = (static_cast<size_t>(ph / 2) * pw + (pw / 2)) * 4;
     const BYTE centerAlpha = rgba[centerIdx + 3];
 
-    const UINT vbImgX = static_cast<UINT>((vbRect.left + vbRect.right) / 2);
-    const UINT vbImgY = static_cast<UINT>((vbRect.top + vbRect.bottom) / 2);
-    const size_t vbIdx = (static_cast<size_t>(vbImgY) * pw + vbImgX) * 4;
-    const BYTE vbAlpha = rgba[vbIdx + 3];
-    std::printf("[LiveWin32] Passive PNG (%ux%u) centerAlpha=%u vbucksAlpha=%u\n",
-                pw, ph, centerAlpha, vbAlpha);
+    const RECT vtRect = fn_overlay::ToPhysicalClientRect(
+        controller.CurrentHitState(), controller.CurrentHitState().vbucksText, 0);
+    const UINT vbTextX = static_cast<UINT>((vtRect.left + vtRect.right) / 2);
+    const UINT vbTextY = static_cast<UINT>((vtRect.top + vtRect.bottom) / 2);
+    const size_t vtIdx = (static_cast<size_t>(vbTextY) * pw + vbTextX) * 4;
+    const BYTE vbTextAlpha = rgba[vtIdx + 3];
+
+    // Check outside/around the icon and text patch: center of window must remain 100% transparent,
+    // and the live background patch + white digits region must have alpha > 150
+    std::printf("[LiveWin32] Passive PNG (%ux%u) centerAlpha=%u vbTextAlpha=%u\n",
+                pw, ph, centerAlpha, vbTextAlpha);
     CHECK(centerAlpha == 0);
-    CHECK(vbAlpha == 255);
+    CHECK(vbTextAlpha > 150);
   }
 
   // Toggle F9 Calibration Mode -> full-screen Modal capture, then back to Passive click-through

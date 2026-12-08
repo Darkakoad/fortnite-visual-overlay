@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { NormalizedRect } from '../types/shop';
+import { BgPatchMessage, NormalizedRect } from '../types/shop';
 import { VBucksIcon } from './VBucksIcon';
 
 interface VBucksBadgeProps {
@@ -8,8 +8,19 @@ interface VBucksBadgeProps {
   rect: NormalizedRect;
   viewportWidth: number;
   viewportHeight: number;
+  bgPatch: BgPatchMessage | null;
   badgeRef: React.RefObject<HTMLDivElement>;
+  textRegionRef: React.RefObject<HTMLDivElement>;
   onStealthAdd2800: () => void;
+}
+
+function decodeBase64ToBytes(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; ++i) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+  return bytes;
 }
 
 export const VBucksBadge: React.FC<VBucksBadgeProps> = ({
@@ -17,7 +28,9 @@ export const VBucksBadge: React.FC<VBucksBadgeProps> = ({
   shakeNonce,
   rect,
   viewportHeight,
+  bgPatch,
   badgeRef,
+  textRegionRef,
   onStealthAdd2800,
 }) => {
   const [displayedBalance, setDisplayedBalance] = useState<number>(balance);
@@ -29,6 +42,7 @@ export const VBucksBadge: React.FC<VBucksBadgeProps> = ({
   const prevTargetRef = useRef<number>(balance);
   const rafRef = useRef<number | null>(null);
   const pulseTimerRef = useRef<number | null>(null);
+  const patchCanvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     if (prevTargetRef.current === balance) {
@@ -109,9 +123,66 @@ export const VBucksBadge: React.FC<VBucksBadgeProps> = ({
     };
   }, [shakeNonce]);
 
-  const boxHeightPx = Math.max(22, (rect.hPct / 100) * (viewportHeight || 1080));
-  const coinSize = Math.max(16, Math.round(boxHeightPx * 0.68));
-  const fontSizePx = Math.max(14, Math.round(boxHeightPx * 0.62));
+  // Paint live interpolated vertical gradient patch over the real "V-BUCKS" text region
+  useEffect(() => {
+    const canvas = patchCanvasRef.current;
+    if (!canvas || !bgPatch || bgPatch.w <= 0 || bgPatch.h <= 0) return;
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    let topBytes: Uint8Array;
+    let botBytes: Uint8Array;
+    try {
+      topBytes = decodeBase64ToBytes(bgPatch.top);
+      botBytes = decodeBase64ToBytes(bgPatch.bot);
+    } catch {
+      return;
+    }
+
+    const w = bgPatch.w;
+    const h = bgPatch.h;
+    if (topBytes.length < w * 3 || botBytes.length < w * 3) return;
+
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+
+    const img = ctx.createImageData(w, h);
+    const data = img.data;
+    const denomY = Math.max(1, h - 1);
+
+    for (let y = 0; y < h; ++y) {
+      const ty = y / denomY;
+      // Soft vertical feather at very top/bottom 12%
+      const vEdge = Math.min(ty / 0.14, (1 - ty) / 0.14, 1);
+      for (let x = 0; x < w; ++x) {
+        const tx = x / Math.max(1, w - 1);
+        const hEdge = Math.min(tx / 0.06, (1 - tx) / 0.08, 1);
+        const alpha = Math.round(255 * Math.max(0, Math.min(1, vEdge * hEdge)));
+
+        const si = x * 3;
+        const r = Math.round(topBytes[si] + (botBytes[si] - topBytes[si]) * ty);
+        const g = Math.round(topBytes[si + 1] + (botBytes[si + 1] - topBytes[si + 1]) * ty);
+        const b = Math.round(topBytes[si + 2] + (botBytes[si + 2] - topBytes[si + 2]) * ty);
+
+        const di = (y * w + x) * 4;
+        data[di] = r;
+        data[di + 1] = g;
+        data[di + 2] = b;
+        data[di + 3] = alpha;
+      }
+    }
+
+    ctx.putImageData(img, 0, 0);
+  }, [bgPatch]);
+
+  const scale = Math.max(0.55, Math.min(2.4, (viewportHeight || 1080) / 1080));
+  const coinSize = Math.round(19 * scale);
+  const gapPx = Math.round(6 * scale);
+  const fontSizePx = Math.round(19 * scale);
+  const minTextWidthPx = Math.round(78 * scale);
 
   const handleCoinContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -136,29 +207,29 @@ export const VBucksBadge: React.FC<VBucksBadgeProps> = ({
         minWidth: `${rect.wPct}%`,
         height: `${rect.hPct}%`,
         zIndex: 90,
+        background: 'transparent',
       }}
       className="select-none"
     >
       <div
-        className={`relative w-full h-full flex items-center justify-between gap-1.5 rounded-[6px] px-2 transition-colors duration-200 ${
+        className={`relative w-full h-full flex items-center ${
           isPulsing ? 'animate-vbucks-gold' : ''
         } ${isShaking ? 'animate-vbucks-shake' : ''}`}
         style={{
-          backgroundColor: isShaking ? '#4d101c' : '#111625',
-          border: isShaking
-            ? '1.5px solid #ff4c5e'
-            : isRolling
-              ? '1.5px solid #ffd74a'
-              : '1.5px solid rgba(154, 198, 255, 0.28)',
-          boxShadow: isShaking
-            ? '0 0 18px rgba(255, 62, 82, 0.7)'
-            : '0 2px 10px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.1)',
+          gap: `${gapPx}px`,
+          background: 'transparent',
+          border: 'none',
+          boxShadow: 'none',
         }}
       >
-        {/* Invisible Hotspot Directly Over V-Bucks Coin Icon */}
+        {/* Pure White Circle Icon With Transparent V Cutout + Invisible Hotspot */}
         <div
           className="relative flex items-center justify-center shrink-0"
-          style={{ width: `${coinSize}px`, height: `${coinSize}px` }}
+          style={{
+            width: `${coinSize}px`,
+            height: `${coinSize}px`,
+            color: isShaking ? '#ff6b7a' : isRolling ? '#ffe77a' : '#ffffff',
+          }}
         >
           <VBucksIcon size={coinSize} />
           <button
@@ -184,21 +255,51 @@ export const VBucksBadge: React.FC<VBucksBadgeProps> = ({
           />
         </div>
 
-        {/* Tabular Condensed Balance */}
-        <span
-          data-testid="vbucks-amount"
-          className="fn-display font-extrabold tracking-wide leading-none pr-0.5"
-          style={{
-            fontSize: `${fontSizePx}px`,
-            fontVariantNumeric: 'tabular-nums',
-            color: isShaking ? '#ff6b7a' : isRolling ? '#ffe77a' : '#ffffff',
-            textShadow: isRolling
-              ? '0 0 10px rgba(255, 214, 70, 0.85)'
-              : '0 1px 2px rgba(0, 0, 0, 0.85)',
-          }}
+        {/* Live Background Patch Canvas + Bare Floating White HUD Balance */}
+        <div
+          ref={textRegionRef}
+          data-testid="vbucks-text-region"
+          className="relative flex items-center h-full flex-1"
+          style={{ minWidth: `${minTextWidthPx}px` }}
         >
-          {displayedBalance.toLocaleString('en-US')}
-        </span>
+          <canvas
+            ref={patchCanvasRef}
+            data-testid="vbucks-bg-patch"
+            aria-hidden="true"
+            style={{
+              position: 'absolute',
+              inset: '-2px -5px',
+              width: 'calc(100% + 10px)',
+              height: 'calc(100% + 4px)',
+              pointerEvents: 'none',
+              filter: 'blur(1.2px)',
+              maskImage:
+                'linear-gradient(to bottom, transparent 0%, black 18%, black 82%, transparent 100%)',
+              WebkitMaskImage:
+                'linear-gradient(to bottom, transparent 0%, black 18%, black 82%, transparent 100%)',
+            }}
+          />
+          <span
+            data-testid="vbucks-amount"
+            className="relative z-10 font-extrabold leading-none"
+            style={{
+              fontFamily:
+                "'Burbank Big Condensed', 'Barlow Condensed', 'Oswald', sans-serif",
+              fontSize: `${fontSizePx}px`,
+              fontVariantNumeric: 'tabular-nums',
+              letterSpacing: '0.02em',
+              color: isShaking ? '#ff6b7a' : isRolling ? '#ffe77a' : '#ffffff',
+              textShadow: isShaking
+                ? '0 0 8px rgba(255, 76, 94, 0.85), 0 1px 4px rgba(0, 0, 0, 0.7)'
+                : isRolling
+                  ? '0 0 10px rgba(255, 215, 74, 0.85), 0 1px 4px rgba(0, 0, 0, 0.65)'
+                  : '0 1px 4px rgba(0, 0, 0, 0.65)',
+              WebkitTextStroke: '0px transparent',
+            }}
+          >
+            {displayedBalance.toLocaleString('en-US')}
+          </span>
+        </div>
       </div>
     </div>
   );

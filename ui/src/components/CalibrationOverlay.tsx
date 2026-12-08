@@ -33,7 +33,7 @@ const TARGET_META: Array<{
 }> = [
   {
     key: 'vbucks',
-    label: '1. V-BUCKS COVER PILL',
+    label: '1. V-BUCKS HUD (ICON + TEXT)',
     color: '#f7ff19',
     badgeBg: 'rgba(247, 255, 25, 0.92)',
   },
@@ -346,10 +346,7 @@ export const CalibrationOverlay: React.FC<CalibrationOverlayProps> = ({
               width: `${rect.wPct}%`,
               height: `${rect.hPct}%`,
               border: `2px ${isSelected ? 'solid' : 'dashed'} ${meta.color}`,
-              background:
-                meta.key === 'vbucks'
-                  ? 'rgba(17, 22, 37, 0.85)'
-                  : `${meta.color}1e`,
+              background: `${meta.color}1e`,
               boxShadow: isSelected
                 ? `0 0 0 1px rgba(255,255,255,0.6), 0 0 18px ${meta.color}66`
                 : 'none',

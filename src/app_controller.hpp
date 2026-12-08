@@ -58,10 +58,12 @@ class AppController {
  private:
   static constexpr UINT_PTR kSyncTimerId = 1;
   static constexpr UINT_PTR kHitPollTimerId = 2;
+  static constexpr UINT_PTR kBgPatchTimerId = 3;
 
   void OnTargetStateChanged(const TargetWindowState& state);
   void SendHostState(const TargetWindowState& state);
   void SendLayoutState();
+  void SendVbucksBgPatchIfChanged(bool force = false);
   void OnWebMessage(const std::string& utf8Json);
   void OnAppMessage(UINT msg, WPARAM wParam, LPARAM lParam);
   void OnHotkey(int hotkeyId);
@@ -83,6 +85,7 @@ class AppController {
 
   std::shared_ptr<std::atomic<bool>> alive_ = std::make_shared<std::atomic<bool>>(true);
   uint64_t ocrSeq_ = 0;
+  uint64_t lastBgPatchHash_ = 0;
 
   bool uiReady_ = false;
   bool wasShowingOverlay_ = false;

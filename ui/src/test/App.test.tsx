@@ -25,14 +25,23 @@ describe('Fortnite Infinite Visual Overlay UI', () => {
     vi.unstubAllGlobals();
   });
 
-  it('starts in transparent passive mode with opaque #111625 V-Bucks pill at 85.8%, 3.6% and real action hitboxes', () => {
+  it('starts in transparent passive mode with bare V-Bucks HUD (no dark box), cutout V icon, and real action hitboxes', () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, writable: true, value: 1920 });
+    Object.defineProperty(window, 'innerHeight', { configurable: true, writable: true, value: 1080 });
     render(<App />);
     const badge = screen.getByTestId('vbucks-badge');
     expect(badge).toBeInTheDocument();
     expect(badge.style.left).toBe('85.8%');
     expect(badge.style.top).toBe('3.6%');
-    const pillInner = badge.firstElementChild as HTMLElement;
-    expect(pillInner.style.backgroundColor).toBe('rgb(17, 22, 37)'); // #111625 opaque
+    expect(badge.style.background).toBe('transparent');
+
+    const innerRow = badge.firstElementChild as HTMLElement;
+    expect(innerRow.style.background).toBe('transparent');
+    expect(innerRow.style.gap).toBe('6px');
+    expect(badge.querySelector('svg')?.getAttribute('width')).toBe('19');
+    expect(badge.querySelector('path[fill-rule="evenodd"]')).toBeInTheDocument();
+    expect(screen.getByTestId('vbucks-bg-patch')).toBeInTheDocument();
+    expect(screen.getByTestId('vbucks-amount')).toHaveStyle({ fontSize: '19px' });
     expect(screen.getByTestId('vbucks-amount')).toHaveTextContent('1,250');
 
     expect(screen.getByTestId('real-purchase-hitbox')).toBeInTheDocument();

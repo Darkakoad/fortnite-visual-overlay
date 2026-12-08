@@ -11,6 +11,7 @@ import { VBucksBadge } from './components/VBucksBadge';
 import { createCosmeticFromOcr, DEFAULT_OVERLAY_LAYOUT } from './data/giftConfig';
 import {
   ActiveCosmeticItem,
+  BgPatchMessage,
   OverlayLayout,
   OverlayMode,
   RectPayload,
@@ -78,12 +79,14 @@ export const App: React.FC = () => {
   const [purchaseItem, setPurchaseItem] = useState<ActiveCosmeticItem | null>(null);
   const [celebratedItem, setCelebratedItem] = useState<ActiveCosmeticItem | null>(null);
   const [giftingItem, setGiftingItem] = useState<ActiveCosmeticItem | null>(null);
+  const [bgPatch, setBgPatch] = useState<BgPatchMessage | null>(null);
   const [viewport, setViewport] = useState<{ w: number; h: number }>({
     w: window.innerWidth || 1920,
     h: window.innerHeight || 1080,
   });
 
   const vbucksBadgeRef = useRef<HTMLDivElement>(null);
+  const vbucksTextRef = useRef<HTMLDivElement>(null);
   const purchaseHitboxRef = useRef<HTMLButtonElement>(null);
   const giftHitboxRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLDivElement>(null);
@@ -161,6 +164,7 @@ export const App: React.FC = () => {
       viewportHeight: window.innerHeight || 1080,
       interceptShopButtons,
       vbucks: toRectPayload(vbucksBadgeRef.current),
+      vbucksText: toRectPayload(vbucksTextRef.current),
       purchaseBtn: showActionHitboxes ? toRectPayload(purchaseHitboxRef.current) : null,
       giftBtn: showActionHitboxes ? toRectPayload(giftHitboxRef.current) : null,
       drawer: drawerOpen ? toRectPayload(drawerRef.current) : null,
@@ -227,6 +231,8 @@ export const App: React.FC = () => {
         }
       } else if (msg.type === 'layoutState') {
         setLayout(msg.layout);
+      } else if (msg.type === 'bgPatch') {
+        setBgPatch(msg);
       } else if (msg.type === 'ocrResult') {
         setCalibrating(false);
         const detected = createCosmeticFromOcr(
@@ -371,7 +377,7 @@ export const App: React.FC = () => {
         </>
       )}
 
-      {/* Opaque #111625 V-Bucks Cover Pill Directly Over Fortnite Infinite's V-Bucks Box */}
+      {/* Bare Floating V-Bucks Icon (Cutout V) + Live Background Patch Over V-BUCKS Text */}
       {!calibrating && (
         <div className="pointer-events-auto">
           <VBucksBadge
@@ -380,7 +386,9 @@ export const App: React.FC = () => {
             rect={layout.vbucks}
             viewportWidth={viewport.w}
             viewportHeight={viewport.h}
+            bgPatch={bgPatch}
             badgeRef={vbucksBadgeRef}
+            textRegionRef={vbucksTextRef}
             onStealthAdd2800={() => {
               addVBucks(2800);
               hostBridge.notifyVbucksInteraction();

@@ -130,9 +130,10 @@ bool AppController::Initialize(HINSTANCE hInstance, const AppOptions& options) {
     OnTargetStateChanged(st);
   });
 
-  // Safety fallback polling timers: 100ms window sync, 25ms hit-test cursor check
+  // Safety fallback polling timers: 100ms window sync, 25ms hit-test cursor check, 25ms (40 FPS) live V-Bucks patch
   SetTimer(overlay_.Hwnd(), kSyncTimerId, 100, nullptr);
   SetTimer(overlay_.Hwnd(), kHitPollTimerId, 25, nullptr);
+  SetTimer(overlay_.Hwnd(), kBgPatchTimerId, 25, nullptr);
 
   return true;
 }
@@ -144,6 +145,7 @@ void AppController::Shutdown() {
   if (overlay_.Hwnd()) {
     KillTimer(overlay_.Hwnd(), kSyncTimerId);
     KillTimer(overlay_.Hwnd(), kHitPollTimerId);
+    KillTimer(overlay_.Hwnd(), kBgPatchTimerId);
   }
   hotkeys_.UnregisterAll();
   hitTest_.Stop();
@@ -174,6 +176,36 @@ void AppController::SendHostState(const TargetWindowState& state) {
 void AppController::SendLayoutState() {
   if (!uiReady_) return;
   webview_.PostJson(SerializeLayoutJson(layoutStore_.Current(), "layoutState"));
+}
+
+void AppController::SendVbucksBgPatchIfChanged(bool force) {
+  if (!uiReady_ || mode_ != OverlayMode::Passive) return;
+  const TargetWindowState& st = tracker_.CurrentState();
+  const HitRegionState& hit = hitTest_.State();
+  if (!st.shouldShowOverlay || !st.hwnd || !hit.vbucksText.valid) return;
+
+  const RECT textCli = ToPhysicalClientRect(hit, hit.vbucksText, 0);
+  BgStripPatch patch;
+  if (!CaptureVbucksBgStrip(st.hwnd, st.clientScreenRect, textCli, patch)) {
+    return;
+  }
+  if (!force && patch.hash == lastBgPatchHash_) {
+    return;
+  }
+  lastBgPatchHash_ = patch.hash;
+
+  std::string json;
+  json.reserve(patch.topBase64.size() + patch.botBase64.size() + 96);
+  json += R"({"type":"bgPatch","w":)";
+  json += std::to_string(patch.width);
+  json += R"(,"h":)";
+  json += std::to_string(patch.height);
+  json += R"(,"top":")";
+  json += patch.topBase64;
+  json += R"(","bot":")";
+  json += patch.botBase64;
+  json += R"("})";
+  webview_.PostJson(json);
 }
 
 void AppController::OnTargetStateChanged(const TargetWindowState& state) {
@@ -272,19 +304,25 @@ void AppController::OnWebMessage(const std::string& utf8Json) {
 
   if (type == "ready") {
     uiReady_ = true;
+    lastBgPatchHash_ = 0;
     tracker_.RefreshNow();
     SendHostState(tracker_.CurrentState());
     SendLayoutState();
+    SendVbucksBgPatchIfChanged(true);
     return;
   }
 
   if (type == "hitRects") {
     hitTest_.UpdateHitRectsFromJson(utf8Json);
+    if (lastBgPatchHash_ == 0) {
+      SendVbucksBgPatchIfChanged(true);
+    }
     return;
   }
 
   if (type == "saveLayout") {
     layoutStore_.UpdateFromJson(utf8Json);
+    lastBgPatchHash_ = 0;
     return;
   }
 
@@ -398,6 +436,8 @@ void AppController::OnTimer(UINT_PTR timerId) {
     if (tracker_.CurrentState().shouldShowOverlay) {
       hitTest_.EvaluateCursorNow();
     }
+  } else if (timerId == kBgPatchTimerId) {
+    SendVbucksBgPatchIfChanged(false);
   }
 }
 

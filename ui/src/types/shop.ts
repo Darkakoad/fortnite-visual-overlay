@@ -64,10 +64,19 @@ export interface HitRectsMessage {
   viewportHeight: number;
   interceptShopButtons: boolean;
   vbucks: RectPayload | null;
+  vbucksText: RectPayload | null;
   purchaseBtn: RectPayload | null;
   giftBtn: RectPayload | null;
   drawer: RectPayload | null;
   toast: RectPayload | null;
+}
+
+export interface BgPatchMessage {
+  type: 'bgPatch';
+  w: number;
+  h: number;
+  top: string;
+  bot: string;
 }
 
 export type HostIncomingMessage =
@@ -91,6 +100,7 @@ export type HostIncomingMessage =
       type: 'layoutState';
       layout: OverlayLayout;
     }
+  | BgPatchMessage
   | {
       type: 'ocrResult';
       action: 'purchase' | 'gift';

@@ -85,11 +85,17 @@ void DemoWindow::Paint(HDC hdc, const RECT& clientRc) {
   DeleteObject(charBrush);
   DeleteObject(floorBrush);
 
-  // Top Navigation Bar (matching Fortnite Infinite with SEASON between PLAY and SHOP)
-  RECT navBar{0, 0, w, py(9.2)};
-  HBRUSH navBg = CreateSolidBrush(RGB(10, 17, 36));
-  FillRect(memDc, &navBar, navBg);
-  DeleteObject(navBg);
+  // Top Navigation Bar (matching Fortnite Infinite with animated-style purple/blue lobby strip)
+  for (int y = 0; y < py(9.2); ++y) {
+    const double t = static_cast<double>(y) / std::max(1, py(9.2));
+    const BYTE r = static_cast<BYTE>(18 + 95 * (1.0 - t * 0.45));
+    const BYTE g = static_cast<BYTE>(22 + 24 * t);
+    const BYTE b = static_cast<BYTE>(75 + 150 * (1.0 - t * 0.2));
+    RECT row{0, y, w, y + 1};
+    HBRUSH rowBrush = CreateSolidBrush(RGB(r, g, b));
+    FillRect(memDc, &row, rowBrush);
+    DeleteObject(rowBrush);
+  }
 
   SetBkMode(memDc, TRANSPARENT);
   HFONT navFont = CreateFontW(
@@ -108,18 +114,30 @@ void DemoWindow::Paint(HDC hdc, const RECT& clientRc) {
       DeleteObject(pill);
       SetTextColor(memDc, RGB(12, 18, 34));
     } else {
-      SetTextColor(memDc, RGB(215, 230, 255));
+      SetTextColor(memDc, RGB(230, 240, 255));
     }
     DrawTextW(memDc, tabs[i], -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
   }
 
-  // Real V-Bucks Box Underneath Cover Pill (at left: 85.8%, top: 3.6%, width: 6.2%, height: 3.2%)
-  RECT realVb{px(85.8), py(3.6), px(92.0), py(6.8)};
-  HBRUSH realVbBrush = CreateSolidBrush(RGB(17, 22, 37));
-  FillRect(memDc, &realVb, realVbBrush);
-  DeleteObject(realVbBrush);
+  // Real bare Fortnite Infinite "[V] V-BUCKS" floating directly on the purple lobby background (no dark box)
+  const int vbIconD = std::max(14, static_cast<int>(19.0 * h / 1080.0));
+  const int vbIconX = px(85.8);
+  const int vbIconY = py(3.6) + (py(3.2) - vbIconD) / 2;
+  HBRUSH whiteCircle = CreateSolidBrush(RGB(255, 255, 255));
+  SelectObject(memDc, whiteCircle);
+  Ellipse(memDc, vbIconX, vbIconY, vbIconX + vbIconD, vbIconY + vbIconD);
+  DeleteObject(whiteCircle);
+
+  HFONT realVbFont = CreateFontW(
+      -std::max(14, static_cast<int>(19.0 * h / 1080.0)), 0, 0, 0, FW_BLACK, FALSE, FALSE, FALSE,
+      DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH,
+      L"Segoe UI");
+  SelectObject(memDc, realVbFont);
   SetTextColor(memDc, RGB(255, 255, 255));
-  DrawTextW(memDc, L"950", -1, &realVb, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+  RECT realVbText{vbIconX + vbIconD + std::max(4, static_cast<int>(6.0 * h / 1080.0)),
+                  py(3.6), px(92.4), py(6.8)};
+  DrawTextW(memDc, L"V-BUCKS", -1, &realVbText, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+  DeleteObject(realVbFont);
 
   // Circular Player Avatar to the right of V-Bucks
   HBRUSH avBrush = CreateSolidBrush(RGB(56, 152, 245));
