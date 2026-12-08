@@ -25,12 +25,12 @@ describe('Fortnite Infinite Visual Overlay UI', () => {
     vi.unstubAllGlobals();
   });
 
-  it('starts in transparent passive mode with bare V-Bucks HUD (no dark box), cutout V mask, and vh sizing', () => {
+  it('starts in transparent passive mode with bare V-Bucks HUD at 55.8%, 4.9% and Montserrat 800 styling', () => {
     render(<App />);
     const badge = screen.getByTestId('vbucks-badge');
     expect(badge).toBeInTheDocument();
-    expect(badge.style.left).toBe('69.2%');
-    expect(badge.style.top).toBe('5%');
+    expect(badge.style.left).toBe('55.8%');
+    expect(badge.style.top).toBe('4.9%');
     expect(badge.style.background).toBe('transparent');
 
     const innerRow = badge.firstElementChild as HTMLElement;
@@ -38,19 +38,23 @@ describe('Fortnite Infinite Visual Overlay UI', () => {
     expect(innerRow.style.gap).toBe('0.55vh');
 
     const iconBox = screen.getByTestId('vbucks-icon-box');
-    expect(iconBox.style.width).toBe('2.04vh');
-    expect(iconBox.style.height).toBe('2.04vh');
+    expect(iconBox.style.width).toBe('1.81vh');
+    expect(iconBox.style.height).toBe('1.81vh');
     expect(badge.querySelector('mask path')).toBeInTheDocument();
     expect(screen.getByTestId('vbucks-bg-patch')).toBeInTheDocument();
 
+    const textRegion = screen.getByTestId('vbucks-text-region');
+    expect(textRegion.style.width).toBe('7.04vh');
+    expect(textRegion.style.height).toBe('1.58vh');
+
     const amount = screen.getByTestId('vbucks-amount');
     expect(amount).toHaveStyle({
-      fontSize: '1.85vh',
+      fontSize: '1.53vh',
       fontWeight: '800',
-      letterSpacing: '0.03em',
+      letterSpacing: '0.02em',
       lineHeight: '1',
-      transform: 'scaleX(0.92)',
     });
+    expect(amount.style.transform).toBe('');
     expect(amount).toHaveTextContent('1,250');
 
     expect(screen.getByTestId('real-purchase-hitbox')).toBeInTheDocument();
@@ -246,8 +250,8 @@ describe('Fortnite Infinite Visual Overlay UI', () => {
     fireEvent.change(screen.getByTestId('slider-icon-diameter'), { target: { value: '28' } });
     fireEvent.change(screen.getByTestId('slider-font-size'), { target: { value: '25' } });
     fireEvent.change(screen.getByTestId('slider-icon-gap'), { target: { value: '10' } });
-    expect(screen.getByTestId('vbucks-icon-box').style.width).not.toBe('2.04vh');
-    expect(screen.getByTestId('vbucks-amount').style.fontSize).not.toBe('1.85vh');
+    expect(screen.getByTestId('vbucks-icon-box').style.width).not.toBe('1.81vh');
+    expect(screen.getByTestId('vbucks-amount').style.fontSize).not.toBe('1.53vh');
 
     const initialLeft = screen.getByTestId('calib-frame-vbucks').style.left;
     fireEvent.keyDown(window, { key: 'ArrowRight' });
@@ -255,10 +259,10 @@ describe('Fortnite Infinite Visual Overlay UI', () => {
     expect(nudgedLeft).not.toBe(initialLeft);
 
     fireEvent.click(screen.getByTestId('calibration-reset-btn'));
-    expect(screen.getByTestId('calib-frame-vbucks').style.left).toBe('69.2%');
-    expect(screen.getByTestId('calib-frame-vbucks').style.top).toBe('5%');
-    expect(screen.getByTestId('vbucks-icon-box').style.width).toBe('2.04vh');
-    expect(screen.getByTestId('vbucks-amount').style.fontSize).toBe('1.85vh');
+    expect(screen.getByTestId('calib-frame-vbucks').style.left).toBe('55.8%');
+    expect(screen.getByTestId('calib-frame-vbucks').style.top).toBe('4.9%');
+    expect(screen.getByTestId('vbucks-icon-box').style.width).toBe('1.81vh');
+    expect(screen.getByTestId('vbucks-amount').style.fontSize).toBe('1.53vh');
 
     fireEvent.keyDown(window, { key: 'F9' });
     expect(screen.queryByTestId('calibration-overlay')).not.toBeInTheDocument();

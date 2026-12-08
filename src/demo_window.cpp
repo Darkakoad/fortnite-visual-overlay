@@ -119,23 +119,23 @@ void DemoWindow::Paint(HDC hdc, const RECT& clientRc) {
     DrawTextW(memDc, tabs[i], -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
   }
 
-  // Real bare Fortnite Infinite "[V] V-BUCKS" floating directly on the purple lobby background (69.2%, 5.0%)
-  const int vbIconD = std::max(14, static_cast<int>(22.0 * h / 1080.0));
-  const int vbIconX = px(69.2);
-  const int vbIconY = py(5.0) + (py(3.2) - vbIconD) / 2;
+  // Real bare Fortnite Infinite "[V] V-BUCKS" floating directly on the sky background (55.8%, 4.9%)
+  const int vbIconD = std::max(12, static_cast<int>(19.5 * h / 1080.0));
+  const int vbIconX = px(55.8);
+  const int vbIconY = py(4.9) + (py(2.2) - vbIconD) / 2;
   HBRUSH whiteCircle = CreateSolidBrush(RGB(255, 255, 255));
   SelectObject(memDc, whiteCircle);
   Ellipse(memDc, vbIconX, vbIconY, vbIconX + vbIconD, vbIconY + vbIconD);
   DeleteObject(whiteCircle);
 
   HFONT realVbFont = CreateFontW(
-      -std::max(14, static_cast<int>(20.0 * h / 1080.0)), 0, 0, 0, FW_BLACK, FALSE, FALSE, FALSE,
+      -std::max(12, static_cast<int>(16.5 * h / 1080.0)), 0, 0, 0, FW_EXTRABOLD, FALSE, FALSE, FALSE,
       DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH,
       L"Segoe UI");
   SelectObject(memDc, realVbFont);
   SetTextColor(memDc, RGB(255, 255, 255));
   RECT realVbText{vbIconX + vbIconD + std::max(4, static_cast<int>(6.0 * h / 1080.0)),
-                  py(5.0), px(75.8), py(8.2)};
+                  py(4.9), px(62.2), py(7.1)};
   DrawTextW(memDc, L"V-BUCKS", -1, &realVbText, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
   DeleteObject(realVbFont);
 

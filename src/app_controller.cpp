@@ -199,7 +199,8 @@ void AppController::SendVbucksBgPatchIfChanged(bool force) {
   lastBgPatchHash_ = patch.hash;
 
   std::string json;
-  json.reserve(patch.topBase64.size() + patch.botBase64.size() + 96);
+  json.reserve(patch.topBase64.size() + patch.botBase64.size() +
+               patch.leftBase64.size() + patch.rightBase64.size() + 128);
   json += R"({"type":"bgPatch","w":)";
   json += std::to_string(patch.width);
   json += R"(,"h":)";
@@ -208,6 +209,10 @@ void AppController::SendVbucksBgPatchIfChanged(bool force) {
   json += patch.topBase64;
   json += R"(","bot":")";
   json += patch.botBase64;
+  json += R"(","left":")";
+  json += patch.leftBase64;
+  json += R"(","right":")";
+  json += patch.rightBase64;
   json += R"("})";
   webview_.PostJson(json);
 }

@@ -311,12 +311,12 @@ void TestHitTestFractionalDpiScalingAndJsonParsing() {
 
 void TestLayoutStoreAndOcrParsing() {
   fn_overlay::OverlayLayout layout{};
-  CHECK(std::fabs(layout.vbucks.xPct - 69.2) < 0.01);
-  CHECK(std::fabs(layout.vbucks.yPct - 5.0) < 0.01);
-  CHECK(std::fabs(layout.vbucks.wPct - 6.2) < 0.01);
-  CHECK(std::fabs(layout.vbucks.hPct - 3.2) < 0.01);
-  CHECK(std::fabs(layout.typography.iconDiameterPx - 22.0) < 0.01);
-  CHECK(std::fabs(layout.typography.fontSizePx - 20.0) < 0.01);
+  CHECK(std::fabs(layout.vbucks.xPct - 55.8) < 0.01);
+  CHECK(std::fabs(layout.vbucks.yPct - 4.9) < 0.01);
+  CHECK(std::fabs(layout.vbucks.wPct - 5.2) < 0.01);
+  CHECK(std::fabs(layout.vbucks.hPct - 2.2) < 0.01);
+  CHECK(std::fabs(layout.typography.iconDiameterPx - 19.5) < 0.01);
+  CHECK(std::fabs(layout.typography.fontSizePx - 16.5) < 0.01);
   CHECK(std::fabs(layout.typography.iconGapPx - 6.0) < 0.01);
 
   layout.vbucks.xPct = 86.25;
@@ -381,18 +381,19 @@ void TestLayoutStoreAndOcrParsing() {
     CHECK(liveOcr.price == 1500);
   }
 
-  // Live background strip capture above and below the V-Bucks text region
+  // Live 4-border background strip capture around the tight V-Bucks text region
   const RECT textRc{
-      static_cast<LONG>(1280 * 0.710),
+      static_cast<LONG>(1280 * 0.571),
       static_cast<LONG>(720 * 0.050),
-      static_cast<LONG>(1280 * 0.758),
-      static_cast<LONG>(720 * 0.082)};
+      static_cast<LONG>(1280 * 0.612),
+      static_cast<LONG>(720 * 0.069)};
   fn_overlay::BgStripPatch strip;
   CHECK(fn_overlay::CaptureVbucksBgStrip(
       demo.Hwnd(), RECT{tl.x, tl.y, br.x, br.y}, textRc, strip) == true);
   CHECK(strip.width > 20);
-  CHECK(strip.height > 10);
+  CHECK(strip.height > 8);
   CHECK(!strip.topBase64.empty() && !strip.botBase64.empty());
+  CHECK(!strip.leftBase64.empty() && !strip.rightBase64.empty());
   CHECK(strip.hash != 0);
   demo.Destroy();
 }

@@ -392,7 +392,7 @@ export const CalibrationOverlay: React.FC<CalibrationOverlayProps> = ({
             <input
               type="range"
               data-testid="slider-icon-diameter"
-              min={18}
+              min={14}
               max={34}
               step={0.5}
               value={layout.typography.iconDiameterPx}
@@ -407,7 +407,7 @@ export const CalibrationOverlay: React.FC<CalibrationOverlayProps> = ({
             <input
               type="range"
               data-testid="slider-font-size"
-              min={16}
+              min={12}
               max={30}
               step={0.5}
               value={layout.typography.fontSizePx}

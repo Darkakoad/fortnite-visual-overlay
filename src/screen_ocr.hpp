@@ -34,6 +34,8 @@ struct BgStripPatch {
   int height = 0;
   std::string topBase64;
   std::string botBase64;
+  std::string leftBase64;
+  std::string rightBase64;
   uint64_t hash = 0;
 };
 

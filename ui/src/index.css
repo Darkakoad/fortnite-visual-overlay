@@ -1,6 +1,7 @@
 @import '@fontsource/barlow-condensed/700.css';
 @import '@fontsource/barlow-condensed/800.css';
 @import '@fontsource/barlow-condensed/900.css';
+@import '@fontsource/montserrat/800.css';
 
 @tailwind base;
 @tailwind components;

@@ -129,7 +129,7 @@ export const VBucksBadge: React.FC<VBucksBadgeProps> = ({
     };
   }, [shakeNonce]);
 
-  // Paint live interpolated vertical gradient patch over the real "V-BUCKS" text region
+  // 4-border Coons bilinear interpolation over the tight V-BUCKS text patch with 2px soft alpha feather
   useEffect(() => {
     const canvas = patchCanvasRef.current;
     if (!canvas || !bgPatch || bgPatch.w <= 0 || bgPatch.h <= 0) return;
@@ -139,9 +139,13 @@ export const VBucksBadge: React.FC<VBucksBadgeProps> = ({
 
     let topBytes: Uint8Array;
     let botBytes: Uint8Array;
+    let leftBytes: Uint8Array | null = null;
+    let rightBytes: Uint8Array | null = null;
     try {
       topBytes = decodeBase64ToBytes(bgPatch.top);
       botBytes = decodeBase64ToBytes(bgPatch.bot);
+      if (bgPatch.left) leftBytes = decodeBase64ToBytes(bgPatch.left);
+      if (bgPatch.right) rightBytes = decodeBase64ToBytes(bgPatch.right);
     } catch {
       return;
     }
@@ -149,6 +153,11 @@ export const VBucksBadge: React.FC<VBucksBadgeProps> = ({
     const w = bgPatch.w;
     const h = bgPatch.h;
     if (topBytes.length < w * 3 || botBytes.length < w * 3) return;
+    const has4Borders =
+      leftBytes !== null &&
+      rightBytes !== null &&
+      leftBytes.length >= h * 3 &&
+      rightBytes.length >= h * 3;
 
     if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w;
@@ -157,25 +166,43 @@ export const VBucksBadge: React.FC<VBucksBadgeProps> = ({
 
     const img = ctx.createImageData(w, h);
     const data = img.data;
+    const denomX = Math.max(1, w - 1);
     const denomY = Math.max(1, h - 1);
+    const featherPx = 2.0;
 
     for (let y = 0; y < h; ++y) {
-      const ty = y / denomY;
-      const vEdge = Math.min(ty / 0.14, (1 - ty) / 0.14, 1);
+      const v = y / denomY;
+      const edgeY = Math.min((y + 0.5) / featherPx, (h - 0.5 - y) / featherPx, 1);
+
       for (let x = 0; x < w; ++x) {
-        const tx = x / Math.max(1, w - 1);
-        const hEdge = Math.min(tx / 0.06, (1 - tx) / 0.08, 1);
-        const alpha = Math.round(255 * Math.max(0, Math.min(1, vEdge * hEdge)));
+        const u = x / denomX;
+        const edgeX = Math.min((x + 0.5) / featherPx, (w - 0.5 - x) / featherPx, 1);
+        const alpha = Math.round(255 * Math.max(0, Math.min(1, edgeX * edgeY)));
 
-        const si = x * 3;
-        const r = Math.round(topBytes[si] + (botBytes[si] - topBytes[si]) * ty);
-        const g = Math.round(topBytes[si + 1] + (botBytes[si + 1] - topBytes[si + 1]) * ty);
-        const b = Math.round(topBytes[si + 2] + (botBytes[si + 2] - topBytes[si + 2]) * ty);
-
+        const ti = x * 3;
+        const bi = x * 3;
         const di = (y * w + x) * 4;
-        data[di] = r;
-        data[di + 1] = g;
-        data[di + 2] = b;
+
+        for (let c = 0; c < 3; ++c) {
+          const vert = topBytes[ti + c] * (1 - v) + botBytes[bi + c] * v;
+          let val = vert;
+          if (has4Borders) {
+            const li = y * 3;
+            const ri = y * 3;
+            const horiz = leftBytes![li + c] * (1 - u) + rightBytes![ri + c] * u;
+            const tl = (topBytes[c] + leftBytes![c]) * 0.5;
+            const tr = (topBytes[(w - 1) * 3 + c] + rightBytes![c]) * 0.5;
+            const bl = (botBytes[c] + leftBytes![(h - 1) * 3 + c]) * 0.5;
+            const br = (botBytes[(w - 1) * 3 + c] + rightBytes![(h - 1) * 3 + c]) * 0.5;
+            const corner =
+              tl * (1 - u) * (1 - v) +
+              tr * u * (1 - v) +
+              bl * (1 - u) * v +
+              br * u * v;
+            val = vert + horiz - corner;
+          }
+          data[di + c] = Math.max(0, Math.min(255, Math.round(val)));
+        }
         data[di + 3] = alpha;
       }
     }
@@ -183,8 +210,8 @@ export const VBucksBadge: React.FC<VBucksBadgeProps> = ({
     ctx.putImageData(img, 0, 0);
   }, [bgPatch]);
 
-  const iconVh = toVh(typography.iconDiameterPx, 22.0, '2.04vh');
-  const fontVh = toVh(typography.fontSizePx, 20.0, '1.85vh');
+  const iconVh = toVh(typography.iconDiameterPx, 19.5, '1.81vh');
+  const fontVh = toVh(typography.fontSizePx, 16.5, '1.53vh');
   const gapVh = toVh(typography.iconGapPx, 6.0, '0.55vh');
 
   const handleCoinContextMenu = (e: React.MouseEvent) => {
@@ -225,7 +252,7 @@ export const VBucksBadge: React.FC<VBucksBadgeProps> = ({
           boxShadow: 'none',
         }}
       >
-        {/* Pure White Circle Icon (2.38vh / ~25.5px at 1080p) With Transparent V Mask Cutout */}
+        {/* Sleek Pure White Circle Icon (1.81vh / 19.5px at 1080p) With Crisp Transparent V Cutout */}
         <div
           data-testid="vbucks-icon-box"
           className="relative flex items-center justify-center shrink-0"
@@ -259,50 +286,50 @@ export const VBucksBadge: React.FC<VBucksBadgeProps> = ({
           />
         </div>
 
-        {/* Live Background Patch Canvas + Condensed Bare White HUD Balance (2.15vh / ~23px at 1080p) */}
-        <div
-          ref={textRegionRef}
-          data-testid="vbucks-text-region"
-          className="relative flex items-center h-full flex-1"
-          style={{ minWidth: '7.4vh' }}
-        >
-          <canvas
-            ref={patchCanvasRef}
-            data-testid="vbucks-bg-patch"
+        {/* Tight Text-Only 4-Border Patch (~76x17px at 1080p) + Razor-Sharp Geometric Sans-Serif Digits */}
+        <div className="relative flex items-center">
+          <div
+            ref={textRegionRef}
+            data-testid="vbucks-text-region"
             aria-hidden="true"
             style={{
               position: 'absolute',
-              inset: '-2px -5px',
-              width: 'calc(100% + 10px)',
-              height: 'calc(100% + 4px)',
+              left: 0,
+              top: '50%',
+              transform: 'translateY(-50%)',
+              width: '7.04vh',
+              height: '1.58vh',
               pointerEvents: 'none',
-              filter: 'blur(1.2px)',
-              maskImage:
-                'linear-gradient(to bottom, transparent 0%, black 18%, black 82%, transparent 100%)',
-              WebkitMaskImage:
-                'linear-gradient(to bottom, transparent 0%, black 18%, black 82%, transparent 100%)',
             }}
-          />
+          >
+            <canvas
+              ref={patchCanvasRef}
+              data-testid="vbucks-bg-patch"
+              style={{
+                width: '100%',
+                height: '100%',
+                display: 'block',
+                pointerEvents: 'none',
+              }}
+            />
+          </div>
+
           <span
             data-testid="vbucks-amount"
-            className="relative z-10 inline-block"
+            className="relative z-10 inline-block whitespace-nowrap"
             style={{
-              fontFamily:
-                "'Burbank Big Condensed', 'Anton', 'Barlow Condensed', sans-serif",
+              fontFamily: "'Montserrat', 'Plus Jakarta Sans', 'Inter', sans-serif",
               fontSize: fontVh,
               fontWeight: 800,
-              letterSpacing: '0.03em',
+              letterSpacing: '0.02em',
               lineHeight: 1,
               fontVariantNumeric: 'tabular-nums',
-              transform: 'scaleX(0.92)',
-              transformOrigin: 'left center',
               color: isShaking ? '#ff6b7a' : isRolling ? '#ffe77a' : '#ffffff',
               textShadow: isShaking
-                ? '0 0 8px rgba(255, 76, 94, 0.85), 0 1px 3px rgba(0, 0, 0, 0.7)'
+                ? '0 0 6px rgba(255, 76, 94, 0.75)'
                 : isRolling
-                  ? '0 0 10px rgba(255, 215, 74, 0.85), 0 1px 3px rgba(0, 0, 0, 0.7)'
-                  : '0 1px 3px rgba(0, 0, 0, 0.7)',
-              WebkitTextStroke: '0px transparent',
+                  ? '0 0 6px rgba(255, 215, 74, 0.75)'
+                  : '0 1px 1px rgba(0, 0, 0, 0.2)',
             }}
           >
             {displayedBalance.toLocaleString('en-US')}

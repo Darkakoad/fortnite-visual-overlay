@@ -525,7 +525,9 @@ uint64_t HashStripBytes(
     int w,
     int h,
     const std::vector<uint8_t>& topRgb,
-    const std::vector<uint8_t>& botRgb) noexcept {
+    const std::vector<uint8_t>& botRgb,
+    const std::vector<uint8_t>& leftRgb,
+    const std::vector<uint8_t>& rightRgb) noexcept {
   uint64_t hash = 14695981039346656037ULL;
   auto mix = [&hash](uint8_t b) {
     hash ^= b;
@@ -537,6 +539,8 @@ uint64_t HashStripBytes(
   mix(static_cast<uint8_t>((h >> 8) & 0xFF));
   for (uint8_t b : topRgb) mix(b);
   for (uint8_t b : botRgb) mix(b);
+  for (uint8_t b : leftRgb) mix(b);
+  for (uint8_t b : rightRgb) mix(b);
   return hash;
 }
 
@@ -676,59 +680,71 @@ bool CaptureVbucksBgStrip(
   const int clientH = clientScreenRect.bottom - clientScreenRect.top;
   if (clientW <= 0 || clientH <= 0) return false;
 
-  const int x0 = std::clamp(static_cast<int>(textClientRect.left) - 4, 0, clientW - 1);
-  const int x1 = std::clamp(static_cast<int>(textClientRect.right) + 4, x0 + 1, clientW);
-  const int patchW = x1 - x0;
-  const int patchH = std::max(8, static_cast<int>(textClientRect.bottom - textClientRect.top));
+  const int patchLeft = std::clamp(static_cast<int>(textClientRect.left), 0, clientW - 1);
+  const int patchRight = std::clamp(static_cast<int>(textClientRect.right), patchLeft + 1, clientW);
+  const int patchTop = std::clamp(static_cast<int>(textClientRect.top), 0, clientH - 1);
+  const int patchBot = std::clamp(static_cast<int>(textClientRect.bottom), patchTop + 1, clientH);
+  const int patchW = patchRight - patchLeft;
+  const int patchH = patchBot - patchTop;
+  if (patchW < 4 || patchH < 4) return false;
 
-  constexpr int kGapPx = 3;
-  constexpr int kStripH = 8;
-  const int capTop = std::clamp(static_cast<int>(textClientRect.top) - kGapPx - kStripH, 0, clientH - 1);
-  const int capBot = std::clamp(static_cast<int>(textClientRect.bottom) + kGapPx + kStripH, capTop + 1, clientH);
+  constexpr int kGapPx = 2;
+  constexpr int kStripPx = 5;
+  const int capLeft = std::clamp(patchLeft - kGapPx - kStripPx, 0, clientW - 1);
+  const int capRight = std::clamp(patchRight + kGapPx + kStripPx, capLeft + 1, clientW);
+  const int capTop = std::clamp(patchTop - kGapPx - kStripPx, 0, clientH - 1);
+  const int capBot = std::clamp(patchBot + kGapPx + kStripPx, capTop + 1, clientH);
+  const int capW = capRight - capLeft;
   const int capH = capBot - capTop;
-  if (patchW < 4 || capH < 4) return false;
+  if (capW < 4 || capH < 4) return false;
 
   const RECT screenStripRc{
-      clientScreenRect.left + x0,
+      clientScreenRect.left + capLeft,
       clientScreenRect.top + capTop,
-      clientScreenRect.left + x1,
+      clientScreenRect.left + capRight,
       clientScreenRect.top + capBot};
 
   CapturedFrame cap;
   bool captured = CaptureViaDesktopBitBlt(screenStripRc, cap);
   if (!captured && GetForegroundWindow() == nullptr) {
-    // Headless test fallback: capture client window via PrintWindow and slice the strip
     CapturedFrame full;
     if (CaptureViaPrintWindow(targetHwnd, full) &&
-        full.width >= x1 && full.height >= capBot) {
-      cap.width = patchW;
+        full.width >= capRight && full.height >= capBot) {
+      cap.width = capW;
       cap.height = capH;
-      cap.bgra.resize(static_cast<size_t>(patchW) * capH * 4);
+      cap.bgra.resize(static_cast<size_t>(capW) * capH * 4);
       for (int y = 0; y < capH; ++y) {
         const uint8_t* src = full.bgra.data() +
-                             (static_cast<size_t>(capTop + y) * full.width + x0) * 4;
-        uint8_t* dst = cap.bgra.data() + static_cast<size_t>(y) * patchW * 4;
-        std::memcpy(dst, src, static_cast<size_t>(patchW) * 4);
+                             (static_cast<size_t>(capTop + y) * full.width + capLeft) * 4;
+        uint8_t* dst = cap.bgra.data() + static_cast<size_t>(y) * capW * 4;
+        std::memcpy(dst, src, static_cast<size_t>(capW) * 4);
       }
       captured = true;
     }
   }
-  if (!captured || cap.width != patchW || cap.height != capH) {
+  if (!captured || cap.width != capW || cap.height != capH) {
     return false;
   }
 
-  const int topStart = 0;
-  const int topEnd = std::clamp(static_cast<int>(textClientRect.top) - kGapPx - capTop, 1, capH);
-  const int botStart = std::clamp(static_cast<int>(textClientRect.bottom) + kGapPx - capTop, 0, capH - 1);
-  const int botEnd = capH;
+  const int localX0 = patchLeft - capLeft;
+  const int localY0 = patchTop - capTop;
+  const int topY0 = 0;
+  const int topY1 = std::max(1, localY0 - kGapPx);
+  const int botY0 = std::min(capH - 1, localY0 + patchH + kGapPx);
+  const int botY1 = capH;
+  const int leftX0 = 0;
+  const int leftX1 = std::max(1, localX0 - kGapPx);
+  const int rightX0 = std::min(capW - 1, localX0 + patchW + kGapPx);
+  const int rightX1 = capW;
 
-  auto sampleRowAverage = [&](int yStart, int yEnd) {
+  auto sampleHorizEdge = [&](int yStart, int yEnd) {
     std::vector<uint8_t> raw(static_cast<size_t>(patchW) * 3, 0);
     const int count = std::max(1, yEnd - yStart);
     for (int x = 0; x < patchW; ++x) {
+      const int cx = std::clamp(localX0 + x, 0, capW - 1);
       int sumR = 0, sumG = 0, sumB = 0;
       for (int y = yStart; y < yEnd; ++y) {
-        const size_t idx = (static_cast<size_t>(y) * patchW + x) * 4;
+        const size_t idx = (static_cast<size_t>(y) * capW + cx) * 4;
         sumB += cap.bgra[idx + 0];
         sumG += cap.bgra[idx + 1];
         sumR += cap.bgra[idx + 2];
@@ -737,27 +753,40 @@ bool CaptureVbucksBgStrip(
       raw[static_cast<size_t>(x) * 3 + 1] = static_cast<uint8_t>(sumG / count);
       raw[static_cast<size_t>(x) * 3 + 2] = static_cast<uint8_t>(sumB / count);
     }
-    // 3-tap horizontal smoothing to prevent vertical streaks from 1px sparks
-    std::vector<uint8_t> smooth(raw.size());
-    for (int x = 0; x < patchW; ++x) {
-      const int xl = std::max(0, x - 1);
-      const int xr = std::min(patchW - 1, x + 1);
-      for (int c = 0; c < 3; ++c) {
-        const int v = (raw[xl * 3 + c] + 2 * raw[x * 3 + c] + raw[xr * 3 + c]) / 4;
-        smooth[static_cast<size_t>(x) * 3 + c] = static_cast<uint8_t>(v);
-      }
-    }
-    return smooth;
+    return raw;
   };
 
-  const std::vector<uint8_t> topRgb = sampleRowAverage(topStart, topEnd);
-  const std::vector<uint8_t> botRgb = sampleRowAverage(botStart, botEnd);
+  auto sampleVertEdge = [&](int xStart, int xEnd) {
+    std::vector<uint8_t> raw(static_cast<size_t>(patchH) * 3, 0);
+    const int count = std::max(1, xEnd - xStart);
+    for (int y = 0; y < patchH; ++y) {
+      const int cy = std::clamp(localY0 + y, 0, capH - 1);
+      int sumR = 0, sumG = 0, sumB = 0;
+      for (int x = xStart; x < xEnd; ++x) {
+        const size_t idx = (static_cast<size_t>(cy) * capW + x) * 4;
+        sumB += cap.bgra[idx + 0];
+        sumG += cap.bgra[idx + 1];
+        sumR += cap.bgra[idx + 2];
+      }
+      raw[static_cast<size_t>(y) * 3 + 0] = static_cast<uint8_t>(sumR / count);
+      raw[static_cast<size_t>(y) * 3 + 1] = static_cast<uint8_t>(sumG / count);
+      raw[static_cast<size_t>(y) * 3 + 2] = static_cast<uint8_t>(sumB / count);
+    }
+    return raw;
+  };
+
+  const std::vector<uint8_t> topRgb = sampleHorizEdge(topY0, topY1);
+  const std::vector<uint8_t> botRgb = sampleHorizEdge(botY0, botY1);
+  const std::vector<uint8_t> leftRgb = sampleVertEdge(leftX0, leftX1);
+  const std::vector<uint8_t> rightRgb = sampleVertEdge(rightX0, rightX1);
 
   outPatch.width = patchW;
   outPatch.height = patchH;
-  outPatch.hash = HashStripBytes(patchW, patchH, topRgb, botRgb);
+  outPatch.hash = HashStripBytes(patchW, patchH, topRgb, botRgb, leftRgb, rightRgb);
   outPatch.topBase64 = Base64Encode(topRgb);
   outPatch.botBase64 = Base64Encode(botRgb);
+  outPatch.leftBase64 = Base64Encode(leftRgb);
+  outPatch.rightBase64 = Base64Encode(rightRgb);
   return true;
 }
 

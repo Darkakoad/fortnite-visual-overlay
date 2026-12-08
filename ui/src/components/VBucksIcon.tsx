@@ -5,7 +5,7 @@ interface IconProps {
   className?: string;
 }
 
-export const VBucksIcon: React.FC<IconProps> = ({ size = '2.04vh', className = '' }) => {
+export const VBucksIcon: React.FC<IconProps> = ({ size = '1.81vh', className = '' }) => {
   const rawId = useId();
   const maskId = `vb-cutout-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
 
@@ -17,18 +17,17 @@ export const VBucksIcon: React.FC<IconProps> = ({ size = '2.04vh', className = '
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       className={className}
-      style={{ filter: 'drop-shadow(0 1px 3px rgba(0, 0, 0, 0.55))' }}
       aria-hidden="true"
     >
       <defs>
-        {/* Circle diameter = 96 (r=48). Cutout V height = 52% (~50u), top width = 54% (~51.8u) */}
+        {/* Sleek geometric V cutout matching Fortnite's top-bar V-Bucks emblem */}
         <mask id={maskId}>
           <rect x="0" y="0" width="100" height="100" fill="white" />
           <path
-            d="M 25.3 27.2 H 41.4 L 50 53.4 L 58.6 27.2 H 74.7 L 59.2 74.8 H 40.8 Z"
+            d="M 28.0 29.0 H 39.8 L 50.0 58.2 L 60.2 29.0 H 72.0 L 55.6 73.5 H 44.4 Z"
             fill="black"
             stroke="black"
-            strokeWidth="2.4"
+            strokeWidth="1.2"
             strokeLinejoin="round"
           />
         </mask>

@@ -124,8 +124,8 @@ NormalizedRect ClampNormalizedRect(NormalizedRect rect) noexcept {
 }
 
 VbucksTypography ClampTypography(VbucksTypography typo) noexcept {
-  typo.iconDiameterPx = std::clamp(typo.iconDiameterPx, 18.0, 34.0);
-  typo.fontSizePx = std::clamp(typo.fontSizePx, 16.0, 30.0);
+  typo.iconDiameterPx = std::clamp(typo.iconDiameterPx, 14.0, 34.0);
+  typo.fontSizePx = std::clamp(typo.fontSizePx, 12.0, 30.0);
   typo.iconGapPx = std::clamp(typo.iconGapPx, 2.0, 14.0);
   return typo;
 }
