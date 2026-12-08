@@ -493,6 +493,7 @@ export const App: React.FC = () => {
           typography={layout.typography}
           bgPatch={bgPatch}
           screenMode={screenMode}
+          shopYPct={layout.shopVbucksYPct ?? 4.25}
           badgeRef={vbucksBadgeRef}
           textRegionRef={vbucksTextRef}
           onStealthAdd2800={() => {
@@ -508,6 +509,7 @@ export const App: React.FC = () => {
           layout={layout}
           viewportWidth={viewport.w}
           viewportHeight={viewport.h}
+          screenMode={screenMode}
           fontStatus={fontStatus}
           fontFileName={fontFileName}
           onLoadFont={() => hostBridge.notifyPickFont()}

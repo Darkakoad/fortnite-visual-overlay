@@ -9,6 +9,7 @@ interface VBucksBadgeProps {
   typography: VbucksTypography;
   bgPatch: BgPatchMessage | null;
   screenMode?: ScreenMode;
+  shopYPct?: number;
   badgeRef: React.RefObject<HTMLDivElement>;
   textRegionRef: React.RefObject<HTMLDivElement>;
   onStealthAdd2800: () => void;
@@ -37,6 +38,7 @@ export const VBucksBadge: React.FC<VBucksBadgeProps> = ({
   typography,
   bgPatch,
   screenMode = 'lobby',
+  shopYPct = 4.25,
   badgeRef,
   textRegionRef,
   onStealthAdd2800,
@@ -209,7 +211,7 @@ export const VBucksBadge: React.FC<VBucksBadgeProps> = ({
         ...(isShopScreen
           ? {
               right: '8.2%',
-              top: '4.25%',
+              top: `${shopYPct}%`,
             }
           : {
               left: `${rect.xPct}%`,
@@ -313,6 +315,7 @@ export const VBucksBadge: React.FC<VBucksBadgeProps> = ({
             fontWeight: 900,
             letterSpacing: '0.02em',
             lineHeight: 1,
+            transform: `translateY(${typography.textYOffsetPx ?? 0}px)`,
             fontVariantNumeric: 'tabular-nums',
             color: isShaking ? '#ff6b7a' : isRolling ? '#ffe77a' : '#ffffff',
             textShadow: isShaking

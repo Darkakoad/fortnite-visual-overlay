@@ -3,6 +3,7 @@ import {
   CalibrationTargetKey,
   NormalizedRect,
   OverlayLayout,
+  ScreenMode,
   VbucksTypography,
 } from '../types/shop';
 import { DEFAULT_OVERLAY_LAYOUT } from '../data/giftConfig';
@@ -11,6 +12,7 @@ interface CalibrationOverlayProps {
   layout: OverlayLayout;
   viewportWidth: number;
   viewportHeight: number;
+  screenMode?: ScreenMode;
   fontStatus?: 'loaded' | 'not_found';
   fontFileName?: string;
   onLoadFont?: () => void;
@@ -83,6 +85,7 @@ export const CalibrationOverlay: React.FC<CalibrationOverlayProps> = ({
   layout,
   viewportWidth,
   viewportHeight,
+  screenMode = 'lobby',
   fontStatus = 'not_found',
   fontFileName = '',
   onLoadFont,
@@ -305,6 +308,26 @@ export const CalibrationOverlay: React.FC<CalibrationOverlayProps> = ({
     });
   };
 
+  const activeYPct =
+    screenMode === 'shop' ? (layout.shopVbucksYPct ?? 4.25) : layout.vbucks.yPct;
+  const activeY1080Px = (activeYPct / 100) * 1080;
+
+  const setActiveY1080Px = (nextPx: number) => {
+    const clampedPx = Math.max(0, Math.min(160, Number(nextPx.toFixed(1))));
+    const nextYPct = Number(((clampedPx / 1080) * 100).toFixed(4));
+    if (screenMode === 'shop') {
+      onUpdateLayout({
+        ...layout,
+        shopVbucksYPct: nextYPct,
+      });
+    } else {
+      onUpdateLayout({
+        ...layout,
+        vbucks: { ...layout.vbucks, yPct: nextYPct },
+      });
+    }
+  };
+
   return (
     <div
       data-testid="calibration-overlay"
@@ -467,6 +490,62 @@ export const CalibrationOverlay: React.FC<CalibrationOverlayProps> = ({
               step={1}
               value={layout.typography.coverWidthPx ?? 115}
               onChange={(e) => updateTypo({ coverWidthPx: Number(e.target.value) })}
+              className="w-24 accent-[#f7ff19] cursor-pointer"
+            />
+          </label>
+        </div>
+
+        {/* Dedicated Y-Axis Position (per Lobby/Shop mode) & Digit Baseline Y-Offset */}
+        <div className="flex flex-wrap items-center gap-4 pt-1.5 border-t border-white/10 text-[11px] text-slate-200">
+          <span
+            data-testid="calibration-screen-mode"
+            className="px-2 py-0.5 rounded bg-sky-500/20 border border-sky-400/40 font-mono text-[10px] font-bold text-sky-200"
+          >
+            MODE: {screenMode === 'shop' ? 'SHOP' : 'LOBBY'}
+          </span>
+          <div className="flex items-center gap-2">
+            <span className="text-sky-200 font-semibold whitespace-nowrap">
+              Y Position ({activeY1080Px.toFixed(1)}px)
+            </span>
+            <input
+              type="range"
+              data-testid="slider-y-position"
+              min={0}
+              max={160}
+              step={0.5}
+              value={Number(activeY1080Px.toFixed(1))}
+              onChange={(e) => setActiveY1080Px(Number(e.target.value))}
+              className="w-28 accent-[#f7ff19] cursor-pointer"
+            />
+            <button
+              type="button"
+              data-testid="btn-y-up"
+              onClick={() => setActiveY1080Px(activeY1080Px - 1)}
+              className="px-1.5 py-0.5 rounded bg-white/10 hover:bg-white/20 border border-white/15 font-mono text-[10px] font-bold cursor-pointer"
+            >
+              ▲ -1px
+            </button>
+            <button
+              type="button"
+              data-testid="btn-y-down"
+              onClick={() => setActiveY1080Px(activeY1080Px + 1)}
+              className="px-1.5 py-0.5 rounded bg-white/10 hover:bg-white/20 border border-white/15 font-mono text-[10px] font-bold cursor-pointer"
+            >
+              ▼ +1px
+            </button>
+          </div>
+          <label className="flex items-center gap-2">
+            <span className="text-sky-200 font-semibold whitespace-nowrap">
+              Text Y-Offset ({(layout.typography.textYOffsetPx ?? 0).toFixed(1)}px)
+            </span>
+            <input
+              type="range"
+              data-testid="slider-text-y-offset"
+              min={-8}
+              max={8}
+              step={0.5}
+              value={layout.typography.textYOffsetPx ?? 0}
+              onChange={(e) => updateTypo({ textYOffsetPx: Number(e.target.value) })}
               className="w-24 accent-[#f7ff19] cursor-pointer"
             />
           </label>

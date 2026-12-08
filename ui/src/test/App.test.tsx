@@ -58,7 +58,7 @@ describe('Fortnite Infinite Visual Overlay UI', () => {
       lineHeight: '1',
     });
     expect(amount.style.fontFamily).toContain('--hud-font');
-    expect(amount.style.transform).toBe('');
+    expect(amount.style.transform).toBe('translateY(0px)');
     expect(amount).toHaveTextContent('1,250');
 
     expect(screen.getByTestId('real-purchase-hitbox')).toBeInTheDocument();
@@ -255,6 +255,16 @@ describe('Fortnite Infinite Visual Overlay UI', () => {
     fireEvent.change(screen.getByTestId('slider-font-size'), { target: { value: '25' } });
     fireEvent.change(screen.getByTestId('slider-icon-gap'), { target: { value: '10' } });
     fireEvent.change(screen.getByTestId('slider-cover-width'), { target: { value: '135' } });
+    fireEvent.change(screen.getByTestId('slider-y-position'), { target: { value: '72' } });
+    fireEvent.click(screen.getByTestId('btn-y-down'));
+    fireEvent.click(screen.getByTestId('btn-y-up'));
+    expect(screen.getByTestId('vbucks-badge').style.left).toBe('55.8%');
+    expect(screen.getByTestId('vbucks-badge').style.top).not.toBe('4.9%');
+
+    fireEvent.change(screen.getByTestId('slider-text-y-offset'), { target: { value: '-2.5' } });
+    expect(screen.getByTestId('vbucks-amount').style.transform).toBe('translateY(-2.5px)');
+    expect(screen.getByTestId('vbucks-icon-box').style.transform).toBe('');
+
     expect(screen.getByTestId('vbucks-icon-box').style.width).not.toBe('1.81vh');
     expect(screen.getByTestId('vbucks-amount').style.fontSize).not.toBe('1.53vh');
     expect(screen.getByTestId('vbucks-text-region').style.width).not.toBe('10.65vh');
@@ -270,6 +280,7 @@ describe('Fortnite Infinite Visual Overlay UI', () => {
     expect(screen.getByTestId('vbucks-icon-box').style.width).toBe('1.81vh');
     expect(screen.getByTestId('vbucks-amount').style.fontSize).toBe('1.53vh');
     expect(screen.getByTestId('vbucks-text-region').style.width).toBe('10.65vh');
+    expect(screen.getByTestId('vbucks-amount').style.transform).toBe('translateY(0px)');
 
     expect(screen.getByTestId('calibration-load-font-btn')).toHaveTextContent('LOAD FONT (.OTF/.TTF)');
     expect(screen.getByTestId('calibration-font-status')).toHaveTextContent('FONT: NOT FOUND');

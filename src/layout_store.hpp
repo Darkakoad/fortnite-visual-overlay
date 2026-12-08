@@ -17,6 +17,7 @@ struct VbucksTypography {
   double fontSizePx = 16.5;      // 1.53vh at 1080p
   double iconGapPx = 6.0;        // 0.55vh at 1080p
   double coverWidthPx = 115.0;   // 10.65vh at 1080p
+  double textYOffsetPx = 0.0;    // -8.0..8.0px vertical baseline offset
 };
 
 struct OverlayLayout {
@@ -24,6 +25,7 @@ struct OverlayLayout {
   NormalizedRect purchaseBtn{5.5, 61.5, 18.5, 6.2};
   NormalizedRect giftBtn{5.5, 68.8, 18.5, 5.4};
   VbucksTypography typography{};
+  double shopVbucksYPct = 4.25;
   std::string customFontPath;
 };
 
