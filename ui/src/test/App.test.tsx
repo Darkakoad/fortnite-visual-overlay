@@ -29,23 +29,23 @@ describe('Fortnite Infinite Visual Overlay UI', () => {
     render(<App />);
     const badge = screen.getByTestId('vbucks-badge');
     expect(badge).toBeInTheDocument();
-    expect(badge.style.left).toBe('85.8%');
-    expect(badge.style.top).toBe('3.6%');
+    expect(badge.style.left).toBe('69.2%');
+    expect(badge.style.top).toBe('5%');
     expect(badge.style.background).toBe('transparent');
 
     const innerRow = badge.firstElementChild as HTMLElement;
     expect(innerRow.style.background).toBe('transparent');
-    expect(innerRow.style.gap).toBe('0.68vh');
+    expect(innerRow.style.gap).toBe('0.55vh');
 
     const iconBox = screen.getByTestId('vbucks-icon-box');
-    expect(iconBox.style.width).toBe('2.38vh');
-    expect(iconBox.style.height).toBe('2.38vh');
+    expect(iconBox.style.width).toBe('2.04vh');
+    expect(iconBox.style.height).toBe('2.04vh');
     expect(badge.querySelector('mask path')).toBeInTheDocument();
     expect(screen.getByTestId('vbucks-bg-patch')).toBeInTheDocument();
 
     const amount = screen.getByTestId('vbucks-amount');
     expect(amount).toHaveStyle({
-      fontSize: '2.15vh',
+      fontSize: '1.85vh',
       fontWeight: '800',
       letterSpacing: '0.03em',
       lineHeight: '1',
@@ -220,21 +220,34 @@ describe('Fortnite Infinite Visual Overlay UI', () => {
     expect(screen.queryByTestId('gifting-modal')).not.toBeInTheDocument();
   });
 
-  it('toggles F9 calibration mode with 3 draggable frames, live size sliders, and 1px arrow-key nudging', async () => {
+  it('toggles F9 calibration mode with movable top-22% toolbar, live size sliders, and 1px arrow-key nudging', async () => {
     render(<App />);
     fireEvent.keyDown(window, { key: 'F9' });
 
     expect(screen.getByTestId('calibration-overlay')).toBeInTheDocument();
+    const toolbar = screen.getByTestId('calibration-toolbar');
+    expect(toolbar.style.top).toBe('22%');
+    expect(toolbar.style.left).toBe('50%');
+
+    // Drag toolbar header handle freely
+    const handle = screen.getByTestId('calibration-drag-handle');
+    expect(handle.style.cursor).toBe('grab');
+    fireEvent.mouseDown(handle, { clientX: 500, clientY: 200 });
+    fireEvent.mouseMove(window, { clientX: 620, clientY: 310 });
+    fireEvent.mouseUp(window);
+    expect(toolbar.style.transform).toContain('120px');
+    expect(toolbar.style.transform).toContain('110px');
+
     expect(screen.getByTestId('calib-frame-vbucks')).toBeInTheDocument();
     expect(screen.getByTestId('calib-frame-purchaseBtn')).toBeInTheDocument();
     expect(screen.getByTestId('calib-frame-giftBtn')).toBeInTheDocument();
 
     // Live size sliders update VBucksBadge proportions immediately
     fireEvent.change(screen.getByTestId('slider-icon-diameter'), { target: { value: '28' } });
-    fireEvent.change(screen.getByTestId('slider-font-size'), { target: { value: '20' } });
+    fireEvent.change(screen.getByTestId('slider-font-size'), { target: { value: '25' } });
     fireEvent.change(screen.getByTestId('slider-icon-gap'), { target: { value: '10' } });
-    expect(screen.getByTestId('vbucks-icon-box').style.width).not.toBe('2.38vh');
-    expect(screen.getByTestId('vbucks-amount').style.fontSize).not.toBe('2.15vh');
+    expect(screen.getByTestId('vbucks-icon-box').style.width).not.toBe('2.04vh');
+    expect(screen.getByTestId('vbucks-amount').style.fontSize).not.toBe('1.85vh');
 
     const initialLeft = screen.getByTestId('calib-frame-vbucks').style.left;
     fireEvent.keyDown(window, { key: 'ArrowRight' });
@@ -242,9 +255,10 @@ describe('Fortnite Infinite Visual Overlay UI', () => {
     expect(nudgedLeft).not.toBe(initialLeft);
 
     fireEvent.click(screen.getByTestId('calibration-reset-btn'));
-    expect(screen.getByTestId('calib-frame-vbucks').style.left).toBe('85.8%');
-    expect(screen.getByTestId('vbucks-icon-box').style.width).toBe('2.38vh');
-    expect(screen.getByTestId('vbucks-amount').style.fontSize).toBe('2.15vh');
+    expect(screen.getByTestId('calib-frame-vbucks').style.left).toBe('69.2%');
+    expect(screen.getByTestId('calib-frame-vbucks').style.top).toBe('5%');
+    expect(screen.getByTestId('vbucks-icon-box').style.width).toBe('2.04vh');
+    expect(screen.getByTestId('vbucks-amount').style.fontSize).toBe('1.85vh');
 
     fireEvent.keyDown(window, { key: 'F9' });
     expect(screen.queryByTestId('calibration-overlay')).not.toBeInTheDocument();

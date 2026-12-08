@@ -85,7 +85,18 @@ export const CalibrationOverlay: React.FC<CalibrationOverlayProps> = ({
 }) => {
   const [selected, setSelected] = useState<CalibrationTargetKey>('vbucks');
   const [snapGuideX, setSnapGuideX] = useState<number | null>(null);
+  const [toolbarOffset, setToolbarOffset] = useState<{ dx: number; dy: number }>({
+    dx: 0,
+    dy: 0,
+  });
+  const [draggingToolbar, setDraggingToolbar] = useState<boolean>(false);
   const dragRef = useRef<DragSession | null>(null);
+  const toolbarDragRef = useRef<{
+    startX: number;
+    startY: number;
+    origDx: number;
+    origDy: number;
+  } | null>(null);
   const layoutRef = useRef(layout);
   layoutRef.current = layout;
 
@@ -163,6 +174,15 @@ export const CalibrationOverlay: React.FC<CalibrationOverlayProps> = ({
 
   useEffect(() => {
     const onMouseMove = (e: MouseEvent) => {
+      const tbDrag = toolbarDragRef.current;
+      if (tbDrag) {
+        setToolbarOffset({
+          dx: tbDrag.origDx + (e.clientX - tbDrag.startX),
+          dy: tbDrag.origDy + (e.clientY - tbDrag.startY),
+        });
+        return;
+      }
+
       const drag = dragRef.current;
       if (!drag) return;
 
@@ -227,6 +247,10 @@ export const CalibrationOverlay: React.FC<CalibrationOverlayProps> = ({
     };
 
     const onMouseUp = () => {
+      if (toolbarDragRef.current) {
+        toolbarDragRef.current = null;
+        setDraggingToolbar(false);
+      }
       if (dragRef.current) {
         dragRef.current = null;
         setSnapGuideX(null);
@@ -298,21 +322,42 @@ export const CalibrationOverlay: React.FC<CalibrationOverlayProps> = ({
         />
       )}
 
-      {/* Calibration Toolbar + Live Size Sliders */}
+      {/* Movable Calibration Toolbar (Spawns at top: 22% centered, below top nav & V-Bucks) */}
       <div
-        className="fixed top-2 left-1/2 -translate-x-1/2 flex flex-col gap-2 px-4 py-2.5 rounded-lg border border-sky-300/40 text-white shadow-2xl max-w-[92vw]"
+        data-testid="calibration-toolbar"
         style={{
+          position: 'fixed',
+          top: '22%',
+          left: '50%',
+          transform: `translate(calc(-50% + ${toolbarOffset.dx}px), ${toolbarOffset.dy}px)`,
           background: 'rgba(8, 13, 28, 0.94)',
           backdropFilter: 'blur(10px)',
           zIndex: 130,
         }}
+        className="flex flex-col gap-2 px-4 py-2.5 rounded-lg border border-sky-300/40 text-white shadow-2xl max-w-[92vw]"
       >
-        <div className="flex flex-wrap items-center gap-3">
+        <div
+          data-testid="calibration-drag-handle"
+          onMouseDown={(e) => {
+            if ((e.target as HTMLElement).closest('button')) return;
+            e.preventDefault();
+            e.stopPropagation();
+            setDraggingToolbar(true);
+            toolbarDragRef.current = {
+              startX: e.clientX,
+              startY: e.clientY,
+              origDx: toolbarOffset.dx,
+              origDy: toolbarOffset.dy,
+            };
+          }}
+          style={{ cursor: draggingToolbar ? 'grabbing' : 'grab' }}
+          className="flex flex-wrap items-center gap-3 pb-1"
+        >
           <span className="fn-display text-sm font-black tracking-wider text-[#f7ff19]">
-            CALIBRATION (F9)
+            ⋮⋮ CALIBRATION (F9)
           </span>
           <span className="text-[11px] text-slate-300">
-            Drag/Resize • Arrows = 1px nudge • Shift+Arrows = 1px resize
+            Drag header to move • Drag/Resize boxes • Arrows = 1px nudge
           </span>
           <span
             data-testid="calibration-coords"

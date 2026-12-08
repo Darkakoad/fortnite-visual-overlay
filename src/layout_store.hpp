@@ -13,13 +13,13 @@ struct NormalizedRect {
 };
 
 struct VbucksTypography {
-  double iconDiameterPx = 25.5;  // ~2.38vh at 1080p
-  double fontSizePx = 23.0;      // ~2.15vh at 1080p
-  double iconGapPx = 7.0;        // ~0.68vh at 1080p
+  double iconDiameterPx = 22.0;  // 2.04vh at 1080p
+  double fontSizePx = 20.0;      // 1.85vh at 1080p
+  double iconGapPx = 6.0;        // 0.55vh at 1080p
 };
 
 struct OverlayLayout {
-  NormalizedRect vbucks{85.8, 3.6, 6.2, 3.2};
+  NormalizedRect vbucks{69.2, 5.0, 6.2, 3.2};
   NormalizedRect purchaseBtn{5.5, 61.5, 18.5, 6.2};
   NormalizedRect giftBtn{5.5, 68.8, 18.5, 5.4};
   VbucksTypography typography{};

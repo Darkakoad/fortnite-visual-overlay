@@ -5,7 +5,7 @@ interface IconProps {
   className?: string;
 }
 
-export const VBucksIcon: React.FC<IconProps> = ({ size = '2.38vh', className = '' }) => {
+export const VBucksIcon: React.FC<IconProps> = ({ size = '2.04vh', className = '' }) => {
   const rawId = useId();
   const maskId = `vb-cutout-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
 

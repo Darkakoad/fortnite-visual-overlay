@@ -183,9 +183,9 @@ export const VBucksBadge: React.FC<VBucksBadgeProps> = ({
     ctx.putImageData(img, 0, 0);
   }, [bgPatch]);
 
-  const iconVh = toVh(typography.iconDiameterPx, 25.5, '2.38vh');
-  const fontVh = toVh(typography.fontSizePx, 23.0, '2.15vh');
-  const gapVh = toVh(typography.iconGapPx, 7.0, '0.68vh');
+  const iconVh = toVh(typography.iconDiameterPx, 22.0, '2.04vh');
+  const fontVh = toVh(typography.fontSizePx, 20.0, '1.85vh');
+  const gapVh = toVh(typography.iconGapPx, 6.0, '0.55vh');
 
   const handleCoinContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
