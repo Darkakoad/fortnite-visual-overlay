@@ -1,28 +1,44 @@
-import React from 'react';
+import React, { useId } from 'react';
 
 interface IconProps {
-  size?: number;
+  size?: number | string;
   className?: string;
 }
 
-export const VBucksIcon: React.FC<IconProps> = ({ size = 19, className = '' }) => {
+export const VBucksIcon: React.FC<IconProps> = ({ size = '2.38vh', className = '' }) => {
+  const rawId = useId();
+  const maskId = `vb-cutout-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+
   return (
     <svg
       width={size}
       height={size}
-      viewBox="0 0 64 64"
+      viewBox="0 0 100 100"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       className={className}
       style={{ filter: 'drop-shadow(0 1px 3px rgba(0, 0, 0, 0.55))' }}
       aria-hidden="true"
     >
-      {/* Flat pure white circle with bold transparent V cutout via fill-rule="evenodd" */}
-      <path
-        fillRule="evenodd"
-        clipRule="evenodd"
+      <defs>
+        {/* Circle diameter = 96 (r=48). Cutout V height = 52% (~50u), top width = 54% (~51.8u) */}
+        <mask id={maskId}>
+          <rect x="0" y="0" width="100" height="100" fill="white" />
+          <path
+            d="M 25.3 27.2 H 41.4 L 50 53.4 L 58.6 27.2 H 74.7 L 59.2 74.8 H 40.8 Z"
+            fill="black"
+            stroke="black"
+            strokeWidth="2.4"
+            strokeLinejoin="round"
+          />
+        </mask>
+      </defs>
+      <circle
+        cx="50"
+        cy="50"
+        r="48"
         fill="currentColor"
-        d="M32 2 A30 30 0 1 0 32 62 A30 30 0 1 0 32 2 Z M18.5 21 H27.5 L32 35.6 L36.5 21 H45.5 L37.2 46 H26.8 L18.5 21 Z"
+        mask={`url(#${maskId})`}
       />
     </svg>
   );

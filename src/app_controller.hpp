@@ -21,6 +21,7 @@ struct AppOptions {
   TargetSpec targetSpec{};
   bool demoMode = false;
   bool enableTray = true;
+  std::wstring userDataFolderOverride;
 };
 
 class AppController {

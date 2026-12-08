@@ -70,6 +70,39 @@ bool ParseNormRectObject(
   return true;
 }
 
+bool ParseTypographyObject(
+    std::string_view json,
+    std::string_view key,
+    VbucksTypography& outTypo) noexcept {
+  size_t valPos = 0;
+  if (!FindJsonKeyValuePos(json, key, valPos)) return false;
+  if (valPos >= json.size() || json[valPos] != '{') return false;
+  const size_t closePos = json.find('}', valPos);
+  if (closePos == std::string_view::npos) return false;
+  const std::string_view obj = json.substr(valPos, closePos - valPos + 1);
+
+  VbucksTypography next = outTypo;
+  size_t p = 0;
+  double val = 0.0;
+  bool any = false;
+  if (FindJsonKeyValuePos(obj, "iconDiameterPx", p) && ParseDoubleAt(obj, p, val)) {
+    next.iconDiameterPx = val;
+    any = true;
+  }
+  if (FindJsonKeyValuePos(obj, "fontSizePx", p) && ParseDoubleAt(obj, p, val)) {
+    next.fontSizePx = val;
+    any = true;
+  }
+  if (FindJsonKeyValuePos(obj, "iconGapPx", p) && ParseDoubleAt(obj, p, val)) {
+    next.iconGapPx = val;
+    any = true;
+  }
+  if (any) {
+    outTypo = ClampTypography(next);
+  }
+  return any;
+}
+
 bool CanWriteInDirectory(const std::wstring& dir) {
   const std::wstring probe = dir + L"\\.overlay_write_probe.tmp";
   HANDLE h = CreateFileW(
@@ -90,10 +123,17 @@ NormalizedRect ClampNormalizedRect(NormalizedRect rect) noexcept {
   return rect;
 }
 
+VbucksTypography ClampTypography(VbucksTypography typo) noexcept {
+  typo.iconDiameterPx = std::clamp(typo.iconDiameterPx, 18.0, 34.0);
+  typo.fontSizePx = std::clamp(typo.fontSizePx, 16.0, 30.0);
+  typo.iconGapPx = std::clamp(typo.iconGapPx, 2.0, 14.0);
+  return typo;
+}
+
 std::string SerializeLayoutJson(
     const OverlayLayout& layout,
     std::string_view messageType) {
-  char buf[768]{};
+  char buf[1024]{};
   if (messageType.empty()) {
     std::snprintf(
         buf,
@@ -101,21 +141,24 @@ std::string SerializeLayoutJson(
         "{\n"
         "  \"vbucks\": {\"xPct\": %.4f, \"yPct\": %.4f, \"wPct\": %.4f, \"hPct\": %.4f},\n"
         "  \"purchaseBtn\": {\"xPct\": %.4f, \"yPct\": %.4f, \"wPct\": %.4f, \"hPct\": %.4f},\n"
-        "  \"giftBtn\": {\"xPct\": %.4f, \"yPct\": %.4f, \"wPct\": %.4f, \"hPct\": %.4f}\n"
+        "  \"giftBtn\": {\"xPct\": %.4f, \"yPct\": %.4f, \"wPct\": %.4f, \"hPct\": %.4f},\n"
+        "  \"typography\": {\"iconDiameterPx\": %.2f, \"fontSizePx\": %.2f, \"iconGapPx\": %.2f}\n"
         "}\n",
         layout.vbucks.xPct, layout.vbucks.yPct, layout.vbucks.wPct, layout.vbucks.hPct,
         layout.purchaseBtn.xPct, layout.purchaseBtn.yPct, layout.purchaseBtn.wPct, layout.purchaseBtn.hPct,
-        layout.giftBtn.xPct, layout.giftBtn.yPct, layout.giftBtn.wPct, layout.giftBtn.hPct);
+        layout.giftBtn.xPct, layout.giftBtn.yPct, layout.giftBtn.wPct, layout.giftBtn.hPct,
+        layout.typography.iconDiameterPx, layout.typography.fontSizePx, layout.typography.iconGapPx);
   } else {
     std::snprintf(
         buf,
         sizeof(buf),
-        R"({"type":"%.*s","layout":{"vbucks":{"xPct":%.4f,"yPct":%.4f,"wPct":%.4f,"hPct":%.4f},"purchaseBtn":{"xPct":%.4f,"yPct":%.4f,"wPct":%.4f,"hPct":%.4f},"giftBtn":{"xPct":%.4f,"yPct":%.4f,"wPct":%.4f,"hPct":%.4f}}})",
+        R"({"type":"%.*s","layout":{"vbucks":{"xPct":%.4f,"yPct":%.4f,"wPct":%.4f,"hPct":%.4f},"purchaseBtn":{"xPct":%.4f,"yPct":%.4f,"wPct":%.4f,"hPct":%.4f},"giftBtn":{"xPct":%.4f,"yPct":%.4f,"wPct":%.4f,"hPct":%.4f},"typography":{"iconDiameterPx":%.2f,"fontSizePx":%.2f,"iconGapPx":%.2f}}})",
         static_cast<int>(messageType.size()),
         messageType.data(),
         layout.vbucks.xPct, layout.vbucks.yPct, layout.vbucks.wPct, layout.vbucks.hPct,
         layout.purchaseBtn.xPct, layout.purchaseBtn.yPct, layout.purchaseBtn.wPct, layout.purchaseBtn.hPct,
-        layout.giftBtn.xPct, layout.giftBtn.yPct, layout.giftBtn.wPct, layout.giftBtn.hPct);
+        layout.giftBtn.xPct, layout.giftBtn.yPct, layout.giftBtn.wPct, layout.giftBtn.hPct,
+        layout.typography.iconDiameterPx, layout.typography.fontSizePx, layout.typography.iconGapPx);
   }
   return std::string(buf);
 }
@@ -126,6 +169,7 @@ bool ParseLayoutJson(std::string_view json, OverlayLayout& inOutLayout) noexcept
   if (ParseNormRectObject(json, "vbucks", next.vbucks)) anyParsed = true;
   if (ParseNormRectObject(json, "purchaseBtn", next.purchaseBtn)) anyParsed = true;
   if (ParseNormRectObject(json, "giftBtn", next.giftBtn)) anyParsed = true;
+  if (ParseTypographyObject(json, "typography", next.typography)) anyParsed = true;
   if (anyParsed) {
     inOutLayout = next;
   }
@@ -178,6 +222,7 @@ bool LayoutStore::Save(const OverlayLayout& next) {
   layout_.vbucks = ClampNormalizedRect(next.vbucks);
   layout_.purchaseBtn = ClampNormalizedRect(next.purchaseBtn);
   layout_.giftBtn = ClampNormalizedRect(next.giftBtn);
+  layout_.typography = ClampTypography(next.typography);
   if (path_.empty()) path_ = ResolvePath();
 
   const std::string data = SerializeLayoutJson(layout_, "");

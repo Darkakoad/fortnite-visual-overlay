@@ -315,12 +315,21 @@ void TestLayoutStoreAndOcrParsing() {
   CHECK(std::fabs(layout.vbucks.yPct - 3.6) < 0.01);
   CHECK(std::fabs(layout.vbucks.wPct - 6.2) < 0.01);
   CHECK(std::fabs(layout.vbucks.hPct - 3.2) < 0.01);
+  CHECK(std::fabs(layout.typography.iconDiameterPx - 25.5) < 0.01);
+  CHECK(std::fabs(layout.typography.fontSizePx - 23.0) < 0.01);
+  CHECK(std::fabs(layout.typography.iconGapPx - 7.0) < 0.01);
 
   layout.vbucks.xPct = 86.25;
+  layout.typography.iconDiameterPx = 28.0;
+  layout.typography.fontSizePx = 21.5;
+  layout.typography.iconGapPx = 9.0;
   const std::string serialized = fn_overlay::SerializeLayoutJson(layout, "");
   fn_overlay::OverlayLayout parsed{};
   CHECK(fn_overlay::ParseLayoutJson(serialized, parsed) == true);
   CHECK(std::fabs(parsed.vbucks.xPct - 86.25) < 0.01);
+  CHECK(std::fabs(parsed.typography.iconDiameterPx - 28.0) < 0.01);
+  CHECK(std::fabs(parsed.typography.fontSizePx - 21.5) < 0.01);
+  CHECK(std::fabs(parsed.typography.iconGapPx - 9.0) < 0.01);
 
   // Pure OCR line parsing verification
   const std::vector<fn_overlay::OcrLineCandidate> lines = {
@@ -547,9 +556,14 @@ void TestLiveWin32OverlayAttachmentAndTransparency() {
 
   HWND simulatedFg = targetHwnd;
 
+  wchar_t tempDir[MAX_PATH]{};
+  GetTempPathW(static_cast<DWORD>(std::size(tempDir)), tempDir);
+  std::wstring testWvDir = std::wstring(tempDir) + L"FortniteVisualOverlay_TestWV2";
+
   fn_overlay::AppOptions opts{};
   opts.enableTray = false;
   opts.demoMode = false;
+  opts.userDataFolderOverride = testWvDir;
   opts.targetSpec.explicitHwnd = targetHwnd;
   opts.targetSpec.processName.clear();
   opts.targetSpec.foregroundProvider = [&simulatedFg]() { return simulatedFg; };

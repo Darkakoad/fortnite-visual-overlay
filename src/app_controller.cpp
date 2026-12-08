@@ -56,6 +56,10 @@ AppController::~AppController() {
 }
 
 std::wstring AppController::ResolveUserDataFolder() const {
+  if (!options_.userDataFolderOverride.empty()) {
+    CreateDirectoryW(options_.userDataFolderOverride.c_str(), nullptr);
+    return options_.userDataFolderOverride;
+  }
   PWSTR rawPath = nullptr;
   std::wstring folder;
   if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_LocalAppData, 0, nullptr, &rawPath)) && rawPath) {

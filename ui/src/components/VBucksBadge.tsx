@@ -1,13 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { BgPatchMessage, NormalizedRect } from '../types/shop';
+import { BgPatchMessage, NormalizedRect, VbucksTypography } from '../types/shop';
 import { VBucksIcon } from './VBucksIcon';
 
 interface VBucksBadgeProps {
   balance: number;
   shakeNonce: number;
   rect: NormalizedRect;
-  viewportWidth: number;
-  viewportHeight: number;
+  typography: VbucksTypography;
   bgPatch: BgPatchMessage | null;
   badgeRef: React.RefObject<HTMLDivElement>;
   textRegionRef: React.RefObject<HTMLDivElement>;
@@ -23,11 +22,18 @@ function decodeBase64ToBytes(b64: string): Uint8Array {
   return bytes;
 }
 
+function toVh(pxAt1080p: number, defaultPx: number, defaultVh: string): string {
+  if (Math.abs(pxAt1080p - defaultPx) < 0.01) {
+    return defaultVh;
+  }
+  return `${((pxAt1080p / 1080) * 100).toFixed(4)}vh`;
+}
+
 export const VBucksBadge: React.FC<VBucksBadgeProps> = ({
   balance,
   shakeNonce,
   rect,
-  viewportHeight,
+  typography,
   bgPatch,
   badgeRef,
   textRegionRef,
@@ -155,7 +161,6 @@ export const VBucksBadge: React.FC<VBucksBadgeProps> = ({
 
     for (let y = 0; y < h; ++y) {
       const ty = y / denomY;
-      // Soft vertical feather at very top/bottom 12%
       const vEdge = Math.min(ty / 0.14, (1 - ty) / 0.14, 1);
       for (let x = 0; x < w; ++x) {
         const tx = x / Math.max(1, w - 1);
@@ -178,11 +183,9 @@ export const VBucksBadge: React.FC<VBucksBadgeProps> = ({
     ctx.putImageData(img, 0, 0);
   }, [bgPatch]);
 
-  const scale = Math.max(0.55, Math.min(2.4, (viewportHeight || 1080) / 1080));
-  const coinSize = Math.round(19 * scale);
-  const gapPx = Math.round(6 * scale);
-  const fontSizePx = Math.round(19 * scale);
-  const minTextWidthPx = Math.round(78 * scale);
+  const iconVh = toVh(typography.iconDiameterPx, 25.5, '2.38vh');
+  const fontVh = toVh(typography.fontSizePx, 23.0, '2.15vh');
+  const gapVh = toVh(typography.iconGapPx, 7.0, '0.68vh');
 
   const handleCoinContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -216,22 +219,23 @@ export const VBucksBadge: React.FC<VBucksBadgeProps> = ({
           isPulsing ? 'animate-vbucks-gold' : ''
         } ${isShaking ? 'animate-vbucks-shake' : ''}`}
         style={{
-          gap: `${gapPx}px`,
+          gap: gapVh,
           background: 'transparent',
           border: 'none',
           boxShadow: 'none',
         }}
       >
-        {/* Pure White Circle Icon With Transparent V Cutout + Invisible Hotspot */}
+        {/* Pure White Circle Icon (2.38vh / ~25.5px at 1080p) With Transparent V Mask Cutout */}
         <div
+          data-testid="vbucks-icon-box"
           className="relative flex items-center justify-center shrink-0"
           style={{
-            width: `${coinSize}px`,
-            height: `${coinSize}px`,
+            width: iconVh,
+            height: iconVh,
             color: isShaking ? '#ff6b7a' : isRolling ? '#ffe77a' : '#ffffff',
           }}
         >
-          <VBucksIcon size={coinSize} />
+          <VBucksIcon size="100%" />
           <button
             type="button"
             tabIndex={-1}
@@ -255,12 +259,12 @@ export const VBucksBadge: React.FC<VBucksBadgeProps> = ({
           />
         </div>
 
-        {/* Live Background Patch Canvas + Bare Floating White HUD Balance */}
+        {/* Live Background Patch Canvas + Condensed Bare White HUD Balance (2.15vh / ~23px at 1080p) */}
         <div
           ref={textRegionRef}
           data-testid="vbucks-text-region"
           className="relative flex items-center h-full flex-1"
-          style={{ minWidth: `${minTextWidthPx}px` }}
+          style={{ minWidth: '7.4vh' }}
         >
           <canvas
             ref={patchCanvasRef}
@@ -281,19 +285,23 @@ export const VBucksBadge: React.FC<VBucksBadgeProps> = ({
           />
           <span
             data-testid="vbucks-amount"
-            className="relative z-10 font-extrabold leading-none"
+            className="relative z-10 inline-block"
             style={{
               fontFamily:
-                "'Burbank Big Condensed', 'Barlow Condensed', 'Oswald', sans-serif",
-              fontSize: `${fontSizePx}px`,
+                "'Burbank Big Condensed', 'Anton', 'Barlow Condensed', sans-serif",
+              fontSize: fontVh,
+              fontWeight: 800,
+              letterSpacing: '0.03em',
+              lineHeight: 1,
               fontVariantNumeric: 'tabular-nums',
-              letterSpacing: '0.02em',
+              transform: 'scaleX(0.92)',
+              transformOrigin: 'left center',
               color: isShaking ? '#ff6b7a' : isRolling ? '#ffe77a' : '#ffffff',
               textShadow: isShaking
-                ? '0 0 8px rgba(255, 76, 94, 0.85), 0 1px 4px rgba(0, 0, 0, 0.7)'
+                ? '0 0 8px rgba(255, 76, 94, 0.85), 0 1px 3px rgba(0, 0, 0, 0.7)'
                 : isRolling
-                  ? '0 0 10px rgba(255, 215, 74, 0.85), 0 1px 4px rgba(0, 0, 0, 0.65)'
-                  : '0 1px 4px rgba(0, 0, 0, 0.65)',
+                  ? '0 0 10px rgba(255, 215, 74, 0.85), 0 1px 3px rgba(0, 0, 0, 0.7)'
+                  : '0 1px 3px rgba(0, 0, 0, 0.7)',
               WebkitTextStroke: '0px transparent',
             }}
           >

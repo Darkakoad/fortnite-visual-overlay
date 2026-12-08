@@ -3,6 +3,7 @@ import {
   CalibrationTargetKey,
   NormalizedRect,
   OverlayLayout,
+  VbucksTypography,
 } from '../types/shop';
 import { DEFAULT_OVERLAY_LAYOUT } from '../data/giftConfig';
 
@@ -267,6 +268,13 @@ export const CalibrationOverlay: React.FC<CalibrationOverlayProps> = ({
     h: Math.round((selRect.hPct / 100) * vh),
   };
 
+  const updateTypo = (patch: Partial<VbucksTypography>) => {
+    onUpdateLayout({
+      ...layout,
+      typography: { ...layout.typography, ...patch },
+    });
+  };
+
   return (
     <div
       data-testid="calibration-overlay"
@@ -290,43 +298,94 @@ export const CalibrationOverlay: React.FC<CalibrationOverlayProps> = ({
         />
       )}
 
-      {/* Calibration Toolbar */}
+      {/* Calibration Toolbar + Live Size Sliders */}
       <div
-        className="fixed top-2 left-1/2 -translate-x-1/2 flex flex-wrap items-center gap-3 px-4 py-2 rounded-lg border border-sky-300/40 text-white shadow-2xl"
+        className="fixed top-2 left-1/2 -translate-x-1/2 flex flex-col gap-2 px-4 py-2.5 rounded-lg border border-sky-300/40 text-white shadow-2xl max-w-[92vw]"
         style={{
           background: 'rgba(8, 13, 28, 0.94)',
           backdropFilter: 'blur(10px)',
           zIndex: 130,
         }}
       >
-        <span className="fn-display text-sm font-black tracking-wider text-[#f7ff19]">
-          CALIBRATION (F9)
-        </span>
-        <span className="text-[11px] text-slate-300">
-          Drag/Resize • Arrows = 1px nudge • Shift+Arrows = 1px resize
-        </span>
-        <span
-          data-testid="calibration-coords"
-          className="px-2 py-0.5 rounded bg-black/55 border border-white/15 font-mono text-[11px] text-sky-200"
-        >
-          {selected}: {selPx.x},{selPx.y} ({selPx.w}x{selPx.h}px) | {selRect.xPct.toFixed(1)}%,{selRect.yPct.toFixed(1)}%
-        </span>
-        <button
-          type="button"
-          data-testid="calibration-reset-btn"
-          onClick={() => onUpdateLayout(DEFAULT_OVERLAY_LAYOUT)}
-          className="fn-display px-2.5 py-1 rounded bg-white/10 hover:bg-white/20 text-xs font-bold tracking-wider cursor-pointer"
-        >
-          RESET
-        </button>
-        <button
-          type="button"
-          data-testid="calibration-done-btn"
-          onClick={onClose}
-          className="fn-display px-3 py-1 rounded bg-[#f7ff19] hover:bg-[#ffff66] text-slate-950 text-xs font-black tracking-wider cursor-pointer"
-        >
-          DONE (F9)
-        </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="fn-display text-sm font-black tracking-wider text-[#f7ff19]">
+            CALIBRATION (F9)
+          </span>
+          <span className="text-[11px] text-slate-300">
+            Drag/Resize • Arrows = 1px nudge • Shift+Arrows = 1px resize
+          </span>
+          <span
+            data-testid="calibration-coords"
+            className="px-2 py-0.5 rounded bg-black/55 border border-white/15 font-mono text-[11px] text-sky-200"
+          >
+            {selected}: {selPx.x},{selPx.y} ({selPx.w}x{selPx.h}px) | {selRect.xPct.toFixed(1)}%,{selRect.yPct.toFixed(1)}%
+          </span>
+          <button
+            type="button"
+            data-testid="calibration-reset-btn"
+            onClick={() => onUpdateLayout(DEFAULT_OVERLAY_LAYOUT)}
+            className="fn-display px-2.5 py-1 rounded bg-white/10 hover:bg-white/20 text-xs font-bold tracking-wider cursor-pointer"
+          >
+            RESET
+          </button>
+          <button
+            type="button"
+            data-testid="calibration-done-btn"
+            onClick={onClose}
+            className="fn-display px-3 py-1 rounded bg-[#f7ff19] hover:bg-[#ffff66] text-slate-950 text-xs font-black tracking-wider cursor-pointer"
+          >
+            DONE (F9)
+          </button>
+        </div>
+
+        {/* Live V-Bucks HUD Size Sliders (saved to overlay_layout.json) */}
+        <div className="flex flex-wrap items-center gap-4 pt-1.5 border-t border-white/10 text-[11px] text-slate-200">
+          <label className="flex items-center gap-2">
+            <span className="text-sky-200 font-semibold whitespace-nowrap">
+              Icon Diameter ({layout.typography.iconDiameterPx.toFixed(1)}px)
+            </span>
+            <input
+              type="range"
+              data-testid="slider-icon-diameter"
+              min={18}
+              max={34}
+              step={0.5}
+              value={layout.typography.iconDiameterPx}
+              onChange={(e) => updateTypo({ iconDiameterPx: Number(e.target.value) })}
+              className="w-24 accent-[#f7ff19] cursor-pointer"
+            />
+          </label>
+          <label className="flex items-center gap-2">
+            <span className="text-sky-200 font-semibold whitespace-nowrap">
+              Number Font Size ({layout.typography.fontSizePx.toFixed(1)}px)
+            </span>
+            <input
+              type="range"
+              data-testid="slider-font-size"
+              min={16}
+              max={30}
+              step={0.5}
+              value={layout.typography.fontSizePx}
+              onChange={(e) => updateTypo({ fontSizePx: Number(e.target.value) })}
+              className="w-24 accent-[#f7ff19] cursor-pointer"
+            />
+          </label>
+          <label className="flex items-center gap-2">
+            <span className="text-sky-200 font-semibold whitespace-nowrap">
+              Icon-to-Number Gap ({layout.typography.iconGapPx.toFixed(1)}px)
+            </span>
+            <input
+              type="range"
+              data-testid="slider-icon-gap"
+              min={2}
+              max={14}
+              step={0.5}
+              value={layout.typography.iconGapPx}
+              onChange={(e) => updateTypo({ iconGapPx: Number(e.target.value) })}
+              className="w-24 accent-[#f7ff19] cursor-pointer"
+            />
+          </label>
+        </div>
       </div>
 
       {/* Draggable & Resizable Calibration Frames */}

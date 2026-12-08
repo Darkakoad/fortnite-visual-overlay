@@ -43,6 +43,7 @@ function readInitialLayout(): OverlayLayout {
           vbucks: { ...DEFAULT_OVERLAY_LAYOUT.vbucks, ...parsed.vbucks },
           purchaseBtn: { ...DEFAULT_OVERLAY_LAYOUT.purchaseBtn, ...parsed.purchaseBtn },
           giftBtn: { ...DEFAULT_OVERLAY_LAYOUT.giftBtn, ...parsed.giftBtn },
+          typography: { ...DEFAULT_OVERLAY_LAYOUT.typography, ...parsed.typography },
         };
       }
     }
@@ -230,7 +231,12 @@ export const App: React.FC = () => {
           setInterceptShopButtons((v) => !v);
         }
       } else if (msg.type === 'layoutState') {
-        setLayout(msg.layout);
+        setLayout({
+          vbucks: { ...DEFAULT_OVERLAY_LAYOUT.vbucks, ...msg.layout.vbucks },
+          purchaseBtn: { ...DEFAULT_OVERLAY_LAYOUT.purchaseBtn, ...msg.layout.purchaseBtn },
+          giftBtn: { ...DEFAULT_OVERLAY_LAYOUT.giftBtn, ...msg.layout.giftBtn },
+          typography: { ...DEFAULT_OVERLAY_LAYOUT.typography, ...msg.layout.typography },
+        });
       } else if (msg.type === 'bgPatch') {
         setBgPatch(msg);
       } else if (msg.type === 'ocrResult') {
@@ -378,24 +384,21 @@ export const App: React.FC = () => {
       )}
 
       {/* Bare Floating V-Bucks Icon (Cutout V) + Live Background Patch Over V-BUCKS Text */}
-      {!calibrating && (
-        <div className="pointer-events-auto">
-          <VBucksBadge
-            balance={balance}
-            shakeNonce={shakeNonce}
-            rect={layout.vbucks}
-            viewportWidth={viewport.w}
-            viewportHeight={viewport.h}
-            bgPatch={bgPatch}
-            badgeRef={vbucksBadgeRef}
-            textRegionRef={vbucksTextRef}
-            onStealthAdd2800={() => {
-              addVBucks(2800);
-              hostBridge.notifyVbucksInteraction();
-            }}
-          />
-        </div>
-      )}
+      <div className={calibrating ? 'pointer-events-none' : 'pointer-events-auto'}>
+        <VBucksBadge
+          balance={balance}
+          shakeNonce={shakeNonce}
+          rect={layout.vbucks}
+          typography={layout.typography}
+          bgPatch={bgPatch}
+          badgeRef={vbucksBadgeRef}
+          textRegionRef={vbucksTextRef}
+          onStealthAdd2800={() => {
+            addVBucks(2800);
+            hostBridge.notifyVbucksInteraction();
+          }}
+        />
+      </div>
 
       {/* Drag-and-Snap Calibration Overlay (F9) */}
       {calibrating && (

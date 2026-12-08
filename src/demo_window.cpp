@@ -120,7 +120,7 @@ void DemoWindow::Paint(HDC hdc, const RECT& clientRc) {
   }
 
   // Real bare Fortnite Infinite "[V] V-BUCKS" floating directly on the purple lobby background (no dark box)
-  const int vbIconD = std::max(14, static_cast<int>(19.0 * h / 1080.0));
+  const int vbIconD = std::max(14, static_cast<int>(25.5 * h / 1080.0));
   const int vbIconX = px(85.8);
   const int vbIconY = py(3.6) + (py(3.2) - vbIconD) / 2;
   HBRUSH whiteCircle = CreateSolidBrush(RGB(255, 255, 255));
@@ -129,12 +129,12 @@ void DemoWindow::Paint(HDC hdc, const RECT& clientRc) {
   DeleteObject(whiteCircle);
 
   HFONT realVbFont = CreateFontW(
-      -std::max(14, static_cast<int>(19.0 * h / 1080.0)), 0, 0, 0, FW_BLACK, FALSE, FALSE, FALSE,
+      -std::max(14, static_cast<int>(23.0 * h / 1080.0)), 0, 0, 0, FW_BLACK, FALSE, FALSE, FALSE,
       DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH,
       L"Segoe UI");
   SelectObject(memDc, realVbFont);
   SetTextColor(memDc, RGB(255, 255, 255));
-  RECT realVbText{vbIconX + vbIconD + std::max(4, static_cast<int>(6.0 * h / 1080.0)),
+  RECT realVbText{vbIconX + vbIconD + std::max(4, static_cast<int>(7.0 * h / 1080.0)),
                   py(3.6), px(92.4), py(6.8)};
   DrawTextW(memDc, L"V-BUCKS", -1, &realVbText, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
   DeleteObject(realVbFont);

@@ -21,10 +21,17 @@ export interface NormalizedRect {
   hPct: number;
 }
 
+export interface VbucksTypography {
+  iconDiameterPx: number;
+  fontSizePx: number;
+  iconGapPx: number;
+}
+
 export interface OverlayLayout {
   vbucks: NormalizedRect;
   purchaseBtn: NormalizedRect;
   giftBtn: NormalizedRect;
+  typography: VbucksTypography;
 }
 
 export interface ActiveCosmeticItem {
