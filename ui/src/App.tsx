@@ -82,6 +82,8 @@ export const App: React.FC = () => {
   const [celebratedItem, setCelebratedItem] = useState<ActiveCosmeticItem | null>(null);
   const [giftingItem, setGiftingItem] = useState<ActiveCosmeticItem | null>(null);
   const [bgPatch, setBgPatch] = useState<BgPatchMessage | null>(null);
+  const [fontStatus, setFontStatus] = useState<'loaded' | 'not_found'>('not_found');
+  const [fontFileName, setFontFileName] = useState<string>('');
   const [screenMode, setScreenMode] = useState<ScreenMode>('lobby');
   const [shopButtons, setShopButtons] = useState<{ visible: boolean; topPct: number }>({
     visible: false,
@@ -275,6 +277,28 @@ export const App: React.FC = () => {
         });
       } else if (msg.type === 'bgPatch') {
         setBgPatch(msg);
+      } else if (msg.type === 'fontData') {
+        if (msg.loaded && msg.dataUri && typeof FontFace !== 'undefined') {
+          const fontFace = new FontFace('BurbankSmallBlack', `url(${msg.dataUri})`);
+          fontFace
+            .load()
+            .then((loaded) => {
+              document.fonts.add(loaded);
+              document.documentElement.style.setProperty(
+                '--hud-font',
+                "'BurbankSmallBlack', sans-serif"
+              );
+              setFontStatus('loaded');
+              setFontFileName(msg.fileName || '');
+            })
+            .catch(() => {
+              setFontStatus('not_found');
+              setFontFileName('');
+            });
+        } else {
+          setFontStatus('not_found');
+          setFontFileName('');
+        }
       } else if (msg.type === 'screenState') {
         setScreenMode(msg.screen);
         setShopButtons({
@@ -416,7 +440,7 @@ export const App: React.FC = () => {
               height: `${activePurchaseRect.hPct}%`,
               background: showPurchaseCap ? '#F7FF19' : 'transparent',
               color: '#0b101d',
-              fontFamily: "'BurbankActive', 'Montserrat', sans-serif",
+              fontFamily: "var(--hud-font, 'BurbankSmallBlack', 'Montserrat', sans-serif)",
               fontWeight: 900,
               fontSize: '1.85vh',
               letterSpacing: '0.04em',
@@ -484,6 +508,9 @@ export const App: React.FC = () => {
           layout={layout}
           viewportWidth={viewport.w}
           viewportHeight={viewport.h}
+          fontStatus={fontStatus}
+          fontFileName={fontFileName}
+          onLoadFont={() => hostBridge.notifyPickFont()}
           onUpdateLayout={handleUpdateLayout}
           onClose={() => setCalibrating(false)}
         />

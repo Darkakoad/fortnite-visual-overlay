@@ -62,6 +62,7 @@ target_link_libraries(overlay_core PUBLIC
   ole32.lib
   advapi32.lib
   crypt32.lib
+  comdlg32.lib
   windowsapp.lib
 )
 

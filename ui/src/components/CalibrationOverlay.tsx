@@ -11,6 +11,9 @@ interface CalibrationOverlayProps {
   layout: OverlayLayout;
   viewportWidth: number;
   viewportHeight: number;
+  fontStatus?: 'loaded' | 'not_found';
+  fontFileName?: string;
+  onLoadFont?: () => void;
   onUpdateLayout: (next: OverlayLayout) => void;
   onClose: () => void;
 }
@@ -80,6 +83,9 @@ export const CalibrationOverlay: React.FC<CalibrationOverlayProps> = ({
   layout,
   viewportWidth,
   viewportHeight,
+  fontStatus = 'not_found',
+  fontFileName = '',
+  onLoadFont,
   onUpdateLayout,
   onClose,
 }) => {
@@ -364,6 +370,25 @@ export const CalibrationOverlay: React.FC<CalibrationOverlayProps> = ({
             className="px-2 py-0.5 rounded bg-black/55 border border-white/15 font-mono text-[11px] text-sky-200"
           >
             {selected}: {selPx.x},{selPx.y} ({selPx.w}x{selPx.h}px) | {selRect.xPct.toFixed(1)}%,{selRect.yPct.toFixed(1)}%
+          </span>
+          <button
+            type="button"
+            data-testid="calibration-load-font-btn"
+            onClick={() => onLoadFont?.()}
+            className="fn-display px-2.5 py-1 rounded bg-sky-500/20 hover:bg-sky-500/35 border border-sky-400/50 text-sky-200 text-xs font-bold tracking-wider cursor-pointer"
+          >
+            LOAD FONT (.OTF/.TTF)
+          </button>
+          <span
+            data-testid="calibration-font-status"
+            title={fontFileName || undefined}
+            className={`px-2 py-0.5 rounded border font-mono text-[10px] font-bold tracking-wider ${
+              fontStatus === 'loaded'
+                ? 'bg-emerald-500/20 border-emerald-400/60 text-emerald-300'
+                : 'bg-rose-500/20 border-rose-400/60 text-rose-300'
+            }`}
+          >
+            {fontStatus === 'loaded' ? 'FONT: LOADED' : 'FONT: NOT FOUND'}
           </span>
           <button
             type="button"

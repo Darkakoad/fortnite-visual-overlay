@@ -25,7 +25,7 @@ describe('Fortnite Infinite Visual Overlay UI', () => {
     vi.unstubAllGlobals();
   });
 
-  it('starts in transparent passive mode with bare V-Bucks HUD at 55.8%, 4.9% and BurbankActive styling', () => {
+  it('starts in transparent passive mode with bare V-Bucks HUD at 55.8%, 4.9% and --hud-font BurbankSmallBlack styling', () => {
     render(<App />);
     const badge = screen.getByTestId('vbucks-badge');
     expect(badge).toBeInTheDocument();
@@ -57,7 +57,7 @@ describe('Fortnite Infinite Visual Overlay UI', () => {
       letterSpacing: '0.02em',
       lineHeight: '1',
     });
-    expect(amount.style.fontFamily).toContain('BurbankActive');
+    expect(amount.style.fontFamily).toContain('--hud-font');
     expect(amount.style.transform).toBe('');
     expect(amount).toHaveTextContent('1,250');
 
@@ -271,6 +271,9 @@ describe('Fortnite Infinite Visual Overlay UI', () => {
     expect(screen.getByTestId('vbucks-amount').style.fontSize).toBe('1.53vh');
     expect(screen.getByTestId('vbucks-text-region').style.width).toBe('10.65vh');
 
+    expect(screen.getByTestId('calibration-load-font-btn')).toHaveTextContent('LOAD FONT (.OTF/.TTF)');
+    expect(screen.getByTestId('calibration-font-status')).toHaveTextContent('FONT: NOT FOUND');
+
     fireEvent.keyDown(window, { key: 'F9' });
     expect(screen.queryByTestId('calibration-overlay')).not.toBeInTheDocument();
     expect(screen.getByTestId('vbucks-badge')).toBeInTheDocument();
@@ -359,7 +362,7 @@ describe('Fortnite Infinite Visual Overlay UI', () => {
     expect(screen.getByTestId('visual-purchase-cap')).toHaveTextContent('PURCHASE');
     expect(screen.getByTestId('visual-purchase-cap')).toHaveClass('purchase-btn-label');
     expect(purchaseBtn.style.background).toBe('rgb(247, 255, 25)');
-    expect(purchaseBtn.style.fontFamily).toContain('BurbankActive');
+    expect(purchaseBtn.style.fontFamily).toContain('--hud-font');
 
     // 3. Switch to Bundle (y: 84.3%, price 2,800 > 2,250 -> cap hides again and hitboxes shift to 84.3%)
     await act(async () => {
@@ -396,6 +399,68 @@ describe('Fortnite Infinite Visual Overlay UI', () => {
     expect(screen.getByTestId('vbucks-badge').style.left).toBe('55.8%');
     expect(screen.getByTestId('vbucks-badge').style.top).toBe('4.9%');
 
+    delete (window as unknown as { chrome?: unknown }).chrome;
+  });
+
+  it('loads FontFace BurbankSmallBlack from fontData message and triggers pickFont from F9 calibration', async () => {
+    let listener: ((e: { data: unknown }) => void) | null = null;
+    const postMessage = vi.fn();
+    (window as unknown as { chrome?: unknown }).chrome = {
+      webview: {
+        postMessage,
+        addEventListener: (_: string, cb: (e: { data: unknown }) => void) => {
+          listener = cb;
+        },
+        removeEventListener: vi.fn(),
+      },
+    };
+
+    const addSpy = vi.fn();
+    (document as unknown as { fonts: { add: (f: unknown) => void } }).fonts = {
+      add: addSpy,
+    };
+    const origFontFace = (globalThis as unknown as { FontFace?: unknown }).FontFace;
+    class MockFontFace {
+      family: string;
+      source: string;
+      constructor(family: string, source: string) {
+        this.family = family;
+        this.source = source;
+      }
+      load() {
+        return Promise.resolve(this);
+      }
+    }
+    vi.stubGlobal('FontFace', MockFontFace);
+
+    render(<App />);
+    fireEvent.keyDown(window, { key: 'F9' });
+    expect(screen.getByTestId('calibration-font-status')).toHaveTextContent('FONT: NOT FOUND');
+
+    fireEvent.click(screen.getByTestId('calibration-load-font-btn'));
+    expect(postMessage).toHaveBeenCalledWith({ type: 'pickFont' });
+
+    await act(async () => {
+      listener!({
+        data: {
+          type: 'fontData',
+          loaded: true,
+          fileName: 'BurbankSmall-Black.otf',
+          dataUri: 'data:font/otf;base64,T1RGMQ==',
+        },
+      });
+      await Promise.resolve();
+    });
+
+    expect(addSpy).toHaveBeenCalledTimes(1);
+    expect(document.documentElement.style.getPropertyValue('--hud-font')).toBe(
+      "'BurbankSmallBlack', sans-serif"
+    );
+    expect(screen.getByTestId('calibration-font-status')).toHaveTextContent('FONT: LOADED');
+
+    if (origFontFace) {
+      vi.stubGlobal('FontFace', origFontFace);
+    }
     delete (window as unknown as { chrome?: unknown }).chrome;
   });
 });

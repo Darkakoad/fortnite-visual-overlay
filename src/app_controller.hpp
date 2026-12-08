@@ -65,6 +65,8 @@ class AppController {
   void OnTargetStateChanged(const TargetWindowState& state);
   void SendHostState(const TargetWindowState& state);
   void SendLayoutState();
+  void SendFontData();
+  void HandlePickFont();
   void SendScreenState();
   void SendVbucksBgPatchIfChanged(bool force = false);
   void PollScreenStateAsync();

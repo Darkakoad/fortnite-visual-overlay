@@ -107,6 +107,78 @@ bool ParseTypographyObject(
   return any;
 }
 
+std::string JsonEscapeString(std::string_view input) {
+  std::string out;
+  out.reserve(input.size() + 8);
+  for (unsigned char c : input) {
+    switch (c) {
+      case '"':
+        out += "\\\"";
+        break;
+      case '\\':
+        out += "\\\\";
+        break;
+      case '\n':
+        out += "\\n";
+        break;
+      case '\r':
+        out += "\\r";
+        break;
+      case '\t':
+        out += "\\t";
+        break;
+      default:
+        out.push_back(static_cast<char>(c));
+        break;
+    }
+  }
+  return out;
+}
+
+bool ParseJsonStringFieldUnescaped(
+    std::string_view json,
+    std::string_view key,
+    std::string& outVal) {
+  size_t valPos = 0;
+  if (!FindJsonKeyValuePos(json, key, valPos)) return false;
+  if (valPos >= json.size() || json[valPos] != '"') return false;
+  std::string decoded;
+  size_t i = valPos + 1;
+  while (i < json.size()) {
+    const char ch = json[i];
+    if (ch == '"') {
+      outVal = std::move(decoded);
+      return true;
+    }
+    if (ch == '\\' && i + 1 < json.size()) {
+      const char esc = json[i + 1];
+      if (esc == '"' || esc == '\\' || esc == '/') {
+        decoded.push_back(esc);
+        i += 2;
+        continue;
+      }
+      if (esc == 'n') {
+        decoded.push_back('\n');
+        i += 2;
+        continue;
+      }
+      if (esc == 'r') {
+        decoded.push_back('\r');
+        i += 2;
+        continue;
+      }
+      if (esc == 't') {
+        decoded.push_back('\t');
+        i += 2;
+        continue;
+      }
+    }
+    decoded.push_back(ch);
+    ++i;
+  }
+  return false;
+}
+
 bool CanWriteInDirectory(const std::wstring& dir) {
   const std::wstring probe = dir + L"\\.overlay_write_probe.tmp";
   HANDLE h = CreateFileW(
@@ -138,7 +210,8 @@ VbucksTypography ClampTypography(VbucksTypography typo) noexcept {
 std::string SerializeLayoutJson(
     const OverlayLayout& layout,
     std::string_view messageType) {
-  char buf[1024]{};
+  const std::string escapedFont = JsonEscapeString(layout.customFontPath);
+  char buf[2048]{};
   if (messageType.empty()) {
     std::snprintf(
         buf,
@@ -147,23 +220,26 @@ std::string SerializeLayoutJson(
         "  \"vbucks\": {\"xPct\": %.4f, \"yPct\": %.4f, \"wPct\": %.4f, \"hPct\": %.4f},\n"
         "  \"purchaseBtn\": {\"xPct\": %.4f, \"yPct\": %.4f, \"wPct\": %.4f, \"hPct\": %.4f},\n"
         "  \"giftBtn\": {\"xPct\": %.4f, \"yPct\": %.4f, \"wPct\": %.4f, \"hPct\": %.4f},\n"
-        "  \"typography\": {\"iconDiameterPx\": %.2f, \"fontSizePx\": %.2f, \"iconGapPx\": %.2f, \"coverWidthPx\": %.2f}\n"
+        "  \"typography\": {\"iconDiameterPx\": %.2f, \"fontSizePx\": %.2f, \"iconGapPx\": %.2f, \"coverWidthPx\": %.2f},\n"
+        "  \"customFontPath\": \"%s\"\n"
         "}\n",
         layout.vbucks.xPct, layout.vbucks.yPct, layout.vbucks.wPct, layout.vbucks.hPct,
         layout.purchaseBtn.xPct, layout.purchaseBtn.yPct, layout.purchaseBtn.wPct, layout.purchaseBtn.hPct,
         layout.giftBtn.xPct, layout.giftBtn.yPct, layout.giftBtn.wPct, layout.giftBtn.hPct,
-        layout.typography.iconDiameterPx, layout.typography.fontSizePx, layout.typography.iconGapPx, layout.typography.coverWidthPx);
+        layout.typography.iconDiameterPx, layout.typography.fontSizePx, layout.typography.iconGapPx, layout.typography.coverWidthPx,
+        escapedFont.c_str());
   } else {
     std::snprintf(
         buf,
         sizeof(buf),
-        R"({"type":"%.*s","layout":{"vbucks":{"xPct":%.4f,"yPct":%.4f,"wPct":%.4f,"hPct":%.4f},"purchaseBtn":{"xPct":%.4f,"yPct":%.4f,"wPct":%.4f,"hPct":%.4f},"giftBtn":{"xPct":%.4f,"yPct":%.4f,"wPct":%.4f,"hPct":%.4f},"typography":{"iconDiameterPx":%.2f,"fontSizePx":%.2f,"iconGapPx":%.2f,"coverWidthPx":%.2f}}})",
+        R"({"type":"%.*s","layout":{"vbucks":{"xPct":%.4f,"yPct":%.4f,"wPct":%.4f,"hPct":%.4f},"purchaseBtn":{"xPct":%.4f,"yPct":%.4f,"wPct":%.4f,"hPct":%.4f},"giftBtn":{"xPct":%.4f,"yPct":%.4f,"wPct":%.4f,"hPct":%.4f},"typography":{"iconDiameterPx":%.2f,"fontSizePx":%.2f,"iconGapPx":%.2f,"coverWidthPx":%.2f},"customFontPath":"%s"}})",
         static_cast<int>(messageType.size()),
         messageType.data(),
         layout.vbucks.xPct, layout.vbucks.yPct, layout.vbucks.wPct, layout.vbucks.hPct,
         layout.purchaseBtn.xPct, layout.purchaseBtn.yPct, layout.purchaseBtn.wPct, layout.purchaseBtn.hPct,
         layout.giftBtn.xPct, layout.giftBtn.yPct, layout.giftBtn.wPct, layout.giftBtn.hPct,
-        layout.typography.iconDiameterPx, layout.typography.fontSizePx, layout.typography.iconGapPx, layout.typography.coverWidthPx);
+        layout.typography.iconDiameterPx, layout.typography.fontSizePx, layout.typography.iconGapPx, layout.typography.coverWidthPx,
+        escapedFont.c_str());
   }
   return std::string(buf);
 }
@@ -175,6 +251,7 @@ bool ParseLayoutJson(std::string_view json, OverlayLayout& inOutLayout) noexcept
   if (ParseNormRectObject(json, "purchaseBtn", next.purchaseBtn)) anyParsed = true;
   if (ParseNormRectObject(json, "giftBtn", next.giftBtn)) anyParsed = true;
   if (ParseTypographyObject(json, "typography", next.typography)) anyParsed = true;
+  if (ParseJsonStringFieldUnescaped(json, "customFontPath", next.customFontPath)) anyParsed = true;
   if (anyParsed) {
     inOutLayout = next;
   }

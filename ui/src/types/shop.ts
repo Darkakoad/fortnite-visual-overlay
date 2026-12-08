@@ -112,6 +112,12 @@ export type HostIncomingMessage =
     }
   | BgPatchMessage
   | {
+      type: 'fontData';
+      loaded: boolean;
+      fileName: string;
+      dataUri: string;
+    }
+  | {
       type: 'screenState';
       screen: ScreenMode;
       hasActionButtons: boolean;

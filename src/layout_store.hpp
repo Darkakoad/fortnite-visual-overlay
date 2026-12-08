@@ -24,6 +24,7 @@ struct OverlayLayout {
   NormalizedRect purchaseBtn{5.5, 61.5, 18.5, 6.2};
   NormalizedRect giftBtn{5.5, 68.8, 18.5, 5.4};
   VbucksTypography typography{};
+  std::string customFontPath;
 };
 
 // Pure helpers for testing & serialization

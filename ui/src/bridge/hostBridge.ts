@@ -51,6 +51,9 @@ export const hostBridge = {
   notifySaveLayout(layout: OverlayLayout): void {
     postToHost({ type: 'saveLayout', ...layout });
   },
+  notifyPickFont(): void {
+    postToHost({ type: 'pickFont' });
+  },
   notifyTriggerAction(action: 'purchase' | 'gift'): void {
     postToHost({ type: 'triggerAction', action });
   },

@@ -22,7 +22,8 @@ struct EmbeddedFontAsset {
 
 bool LoadBurbankFontDataUri(
     EmbeddedFontAsset& outAsset,
-    const std::vector<std::wstring>& searchDirsOverride = {});
+    const std::vector<std::wstring>& searchDirsOverride = {},
+    std::string_view customFontPathUtf8 = {});
 
 std::wstring BuildBurbankFontInjectionScript(const EmbeddedFontAsset& asset);
 

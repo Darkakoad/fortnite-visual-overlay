@@ -10,7 +10,7 @@
 :root {
   --fn-font-display: 'Burbank Big Condensed', 'Barlow Condensed', 'Oswald', 'Bahnschrift', 'Impact', sans-serif;
   --fn-font-ui: 'Barlow Condensed', 'Oswald', 'Segoe UI', 'Bahnschrift', sans-serif;
-  --fn-font-hud: 'BurbankActive', 'Montserrat', 'Plus Jakarta Sans', 'Inter', sans-serif;
+  --hud-font: 'Montserrat', 'Plus Jakarta Sans', 'Inter', sans-serif;
   --fn-yellow: #f7ff19;
   --fn-yellow-hover: #ffff5e;
   --fn-dark-pill: rgba(8, 14, 28, 0.88);
@@ -40,6 +40,13 @@ body,
   font-family: var(--fn-font-display);
   letter-spacing: 0.03em;
   text-transform: uppercase;
+}
+
+.vbucks-amount,
+.purchase-btn-label,
+.fortnite-hud-text {
+  font-family: var(--hud-font) !important;
+  font-weight: 900 !important;
 }
 
 /* Custom sleek Fortnite-style scrollbar for Shop grid */

@@ -1,9 +1,11 @@
 #include "app_controller.hpp"
 
 #include <ShlObj.h>
+#include <commdlg.h>
 #include <winrt/base.h>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <memory>
 #include <thread>
 
@@ -199,6 +201,58 @@ void AppController::SendHostState(const TargetWindowState& state) {
 void AppController::SendLayoutState() {
   if (!uiReady_) return;
   webview_.PostJson(SerializeLayoutJson(layoutStore_.Current(), "layoutState"));
+}
+
+void AppController::SendFontData() {
+  if (!uiReady_) return;
+  EmbeddedFontAsset asset;
+  if (LoadBurbankFontDataUri(asset, {}, layoutStore_.Current().customFontPath) &&
+      !asset.dataUri.empty()) {
+    const std::string fileNameUtf8 =
+        std::filesystem::path(asset.filePath).filename().string();
+    std::string json;
+    json.reserve(asset.dataUri.size() + fileNameUtf8.size() + 64);
+    json += R"({"type":"fontData","loaded":true,"fileName":")";
+    json += JsonEscape(fileNameUtf8);
+    json += R"(","dataUri":")";
+    json += asset.dataUri;
+    json += R"("})";
+    webview_.PostJson(json);
+  } else {
+    webview_.PostJson(R"({"type":"fontData","loaded":false,"fileName":"","dataUri":""})");
+  }
+}
+
+void AppController::HandlePickFont() {
+  wchar_t fileBuf[MAX_PATH]{};
+  OPENFILENAMEW ofn{};
+  ofn.lStructSize = sizeof(ofn);
+  ofn.hwndOwner = overlay_.Hwnd();
+  ofn.lpstrFilter =
+      L"Font Files (*.otf;*.ttf)\0*.otf;*.ttf\0"
+      L"OpenType Fonts (*.otf)\0*.otf\0"
+      L"TrueType Fonts (*.ttf)\0*.ttf\0";
+  ofn.lpstrFile = fileBuf;
+  ofn.nMaxFile = MAX_PATH;
+  ofn.lpstrTitle = L"Select Burbank Font (.otf / .ttf)";
+  ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+
+  if (!GetOpenFileNameW(&ofn) || fileBuf[0] == L'\0') {
+    return;
+  }
+
+  const int needed = WideCharToMultiByte(CP_UTF8, 0, fileBuf, -1, nullptr, 0, nullptr, nullptr);
+  if (needed <= 1) {
+    return;
+  }
+  std::string utf8Path(static_cast<size_t>(needed - 1), '\0');
+  WideCharToMultiByte(CP_UTF8, 0, fileBuf, -1, utf8Path.data(), needed, nullptr, nullptr);
+
+  OverlayLayout next = layoutStore_.Current();
+  next.customFontPath = std::move(utf8Path);
+  layoutStore_.Save(next);
+  SendLayoutState();
+  SendFontData();
 }
 
 void AppController::SendScreenState() {
@@ -481,9 +535,15 @@ void AppController::OnWebMessage(const std::string& utf8Json) {
     tracker_.RefreshNow();
     SendHostState(tracker_.CurrentState());
     SendLayoutState();
+    SendFontData();
     SendScreenState();
     SendVbucksBgPatchIfChanged(true);
     PollScreenStateAsync();
+    return;
+  }
+
+  if (type == "pickFont") {
+    HandlePickFont();
     return;
   }
 

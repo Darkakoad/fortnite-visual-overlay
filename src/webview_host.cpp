@@ -154,16 +154,31 @@ COREWEBVIEW2_MOUSE_EVENT_VIRTUAL_KEYS MakeVirtualKeys(WPARAM wParam) noexcept {
 
 bool LoadBurbankFontDataUri(
     EmbeddedFontAsset& outAsset,
-    const std::vector<std::wstring>& searchDirsOverride) {
+    const std::vector<std::wstring>& searchDirsOverride,
+    std::string_view customFontPathUtf8) {
   outAsset = EmbeddedFontAsset{};
-  const std::vector<std::wstring> dirs =
-      searchDirsOverride.empty() ? DefaultFontSearchDirectories() : searchDirsOverride;
-
   std::filesystem::path bestPath;
   std::string bestFormat;
   std::string bestMime;
 
+  if (!customFontPathUtf8.empty()) {
+    const std::filesystem::path customPath(Utf8ToWide(customFontPathUtf8));
+    std::error_code ec;
+    if (std::filesystem::exists(customPath, ec) && std::filesystem::is_regular_file(customPath, ec)) {
+      const std::wstring lowerExt = ToLowerWide(customPath.extension().wstring());
+      if (lowerExt == L".otf" || lowerExt == L".ttf") {
+        bestPath = customPath;
+        bestFormat = (lowerExt == L".otf") ? "opentype" : "truetype";
+        bestMime = (lowerExt == L".otf") ? "font/otf" : "font/ttf";
+      }
+    }
+  }
+
+  const std::vector<std::wstring> dirs =
+      searchDirsOverride.empty() ? DefaultFontSearchDirectories() : searchDirsOverride;
+
   for (const std::wstring& dir : dirs) {
+    if (!bestPath.empty()) break;
     std::error_code ec;
     if (dir.empty() || !std::filesystem::exists(dir, ec) || !std::filesystem::is_directory(dir, ec)) {
       continue;
@@ -456,15 +471,6 @@ void WebViewHost::ConfigureWebView() {
           })
           .Get(),
       &webMessageToken_);
-
-  // Auto-locate & Base64-embed local/Windows Burbank font directly via document-created script
-  EmbeddedFontAsset fontAsset;
-  if (LoadBurbankFontDataUri(fontAsset)) {
-    const std::wstring fontScript = BuildBurbankFontInjectionScript(fontAsset);
-    if (!fontScript.empty()) {
-      webview_->AddScriptToExecuteOnDocumentCreated(fontScript.c_str(), nullptr);
-    }
-  }
 
   // Serve embedded single-file UI directly from in-memory RCDATA resource
   webview_->AddWebResourceRequestedFilter(

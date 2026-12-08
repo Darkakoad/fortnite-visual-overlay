@@ -86,6 +86,16 @@ void TestBurbankFontDiscoveryAndBase64Embedding() {
   CHECK(script.find(L".fortnite-hud-text") != std::wstring::npos);
   CHECK(script.find(L"!important") != std::wstring::npos);
 
+  // Custom explicit font file path takes top priority over directory scan
+  const fs::path customFile = root / L"PickedFont.ttf";
+  writeBytes(customFile, "CUSTOMTTF");
+  CHECK(fn_overlay::LoadBurbankFontDataUri(
+            asset,
+            {dir1.wstring(), dir2.wstring(), dir3.wstring()},
+            customFile.string()) == true);
+  CHECK(asset.format == "truetype");
+  CHECK(asset.dataUri == "data:font/ttf;base64,Q1VTVE9NVFRG");
+
   fs::remove_all(root, ec);
 }
 
@@ -379,6 +389,7 @@ void TestLayoutStoreAndOcrParsing() {
   layout.typography.fontSizePx = 21.5;
   layout.typography.iconGapPx = 9.0;
   layout.typography.coverWidthPx = 132.0;
+  layout.customFontPath = "C:\\Fonts\\BurbankSmall-Black.otf";
   const std::string serialized = fn_overlay::SerializeLayoutJson(layout, "");
   fn_overlay::OverlayLayout parsed{};
   CHECK(fn_overlay::ParseLayoutJson(serialized, parsed) == true);
@@ -387,6 +398,7 @@ void TestLayoutStoreAndOcrParsing() {
   CHECK(std::fabs(parsed.typography.fontSizePx - 21.5) < 0.01);
   CHECK(std::fabs(parsed.typography.iconGapPx - 9.0) < 0.01);
   CHECK(std::fabs(parsed.typography.coverWidthPx - 132.0) < 0.01);
+  CHECK(parsed.customFontPath == "C:\\Fonts\\BurbankSmall-Black.otf");
 
   // Pure OCR line parsing verification
   const std::vector<fn_overlay::OcrLineCandidate> lines = {
